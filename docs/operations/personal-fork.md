@@ -7,7 +7,7 @@ upstream T3 Code plus personal patches and publishes its own desktop updates.
 ## Branches and PR targets
 
 - `main` is the fork's default, integration, and release branch: upstream plus
-  personal changes, including branding, update URLs, and TeamCity infrastructure.
+  personal changes, including branding, update URLs, and release scripts.
   Visitors see this branch and its README by default.
 - `upstream` mirrors `pingdotgg/t3code:main` exactly. It contains no fork changes
   or pending contribution candidates. The Git remote named `upstream` still points
@@ -61,12 +61,12 @@ of re-merging it.
 
 ## Builds and updates
 
-[T3 Personal in TeamCity](https://build.eyeauras.net/project/T3Personal) uses
-`T3Personal_Git`, whose default branch is `refs/heads/main`. The release trigger
-is restricted to that default branch. `upstream` does not publish releases.
-README, root agent guidance, operations docs, and TeamCity-only changes do not
-trigger another binary release. Versioned settings still synchronize normally;
-changes to application code, build scripts, and shipped user docs still trigger builds.
+Releases build in [Vivarium](https://viv.eyeauras.net), our TeamCity-compatible CI
+server; drive it with `teamcity-cli -p viv`. The release trigger watches
+`refs/heads/main` only, so `upstream` never publishes. README, root agent guidance,
+and operations docs changes do not trigger another binary release; application code,
+build scripts, and shipped user docs do. The former TeamCity project at
+build.eyeauras.net is paused with its trigger disabled and is kept only for history.
 
 The chain prepares the shared bundle, Linux x64 AppImage and WSL runtime, packages
 and checks Windows x64 in an interactive user session, then validates and publishes
@@ -90,7 +90,7 @@ draft release notes are preserved. The GitHub release body is also what desktop
 clients show in the updater.
 
 `LinuxArm64` consumes the shared bundle from `Prepare` and builds the ARM64 CLI,
-AppImage, and `.deb` in an ARM64 container on Cvat using QEMU. It has a separate
+AppImage, and `.deb` in an ARM64 container on an x64 Linux agent using QEMU. It has a separate
 checkout and architecture-specific Vite+, Cargo, and Rustup volumes. Its bootstrap
 checks ARM64 execution first and registers the pinned `binfmt` emulator only when
 the host reports `exec format error`, including after a host reboot. That registration
@@ -108,11 +108,12 @@ The emulated desktop check runs as the container's `node` user, disables short V
 builtin calls, and runs the backend without JIT through a temporary QEMU launcher.
 These settings apply only to the launch check, not to published packages.
 
-Versioned TeamCity settings synchronize from `.teamcity` on `main`. Builds use
-current TeamCity settings (`alwaysUseCurrent`) so inherited authorization is not
-replayed from an obsolete build-settings snapshot. Secrets stay in TeamCity;
-never commit them. Release manifests require matching source revisions and hashes
-across the chain. Setup is in `scripts/personal-release/configure-teamcity.ps1`.
+Vivarium owns the build configuration on the server; nothing synchronizes it from
+this repository, so change jobs there, not in `.teamcity/`. `.teamcity/` and
+`scripts/personal-release/configure-teamcity.ps1` describe only the paused TeamCity
+project. `env.GITHUB_TOKEN` (contents:write on `iXab3r/t3code`) is a password
+parameter on the Vivarium root project; never commit secrets. Release manifests
+require matching source revisions and hashes across the chain.
 
 ## Maintaining the fork overview
 

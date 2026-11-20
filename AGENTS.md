@@ -4,7 +4,7 @@
 
 This checkout belongs to `iXab3r/t3code`. Read [the fork workflow](docs/operations/personal-fork.md) before choosing a base or PR target.
 
-- `main` is this fork's integration, default, and release branch. Base personal work on `origin/main` and target our `main`, including branding and TeamCity changes.
+- `main` is this fork's integration, default, and release branch. Base personal work on `origin/main` and target our `main`, including branding and CI changes.
 - `upstream` is a clean mirror of `pingdotgg/t3code:main`. Update it only from the `upstream/main` remote-tracking ref; never merge fork commits or contribution candidates into it.
 - Base upstream contribution branches on `origin/upstream` or `upstream/main`, never on our `main`. Review their diff against `upstream/main` before opening an upstream PR. A review PR in our repository may target `upstream`, but must not be merged there before the change lands upstream.
 - Periodically merge `origin/upstream` into our `main`, preserving personal changes.

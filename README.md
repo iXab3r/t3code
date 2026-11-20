@@ -122,7 +122,7 @@ and CLI/runtime archives in a release share the same version and source revision
 ## Branches and contributions
 
 - **`main`** is this fork's default branch, including personal changes. Fork PRs
-  target `main`, and TeamCity publishes personal builds from this branch.
+  target `main`, and Vivarium CI publishes personal builds from this branch.
 - **`upstream`** is a clean mirror of `pingdotgg/t3code:main`. Start upstream
   contribution branches here, keeping them free of personal patches.
 - Periodically merge `upstream` into our `main` to bring in upstream changes.
