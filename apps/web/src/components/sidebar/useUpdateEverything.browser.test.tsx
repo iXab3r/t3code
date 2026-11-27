@@ -17,6 +17,7 @@ vi.mock("~/state/environments", () => ({
       environmentId: EnvironmentId.make(`remote-${index}`),
       label: `Remote ${index}`,
       connection: { phase: "connected" },
+      entry: { enabled: true },
       serverConfig: {
         environment: {
           serverVersion: "0.0.1",
@@ -34,7 +35,9 @@ vi.mock("~/state/session", () => ({
 vi.mock("~/state/server", () => ({
   environmentUpdateStatesAtom: () =>
     Atom.make(Array.from({ length: mocks.remoteCount }, () => ({ status: "idle" }))),
+  serverEnvironment: { stageServerUpdate: {} },
 }));
+vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../ProviderUpdatesAction", () => ({
   useProviderUpdates: () => ({
     machines: Array.from({ length: Math.max(1, mocks.remoteCount) }, (_, index) => ({

@@ -1,3 +1,5 @@
+import { msg } from "gt-react";
+import { m } from "../i18n/messages";
 import {
   type EnvironmentThreadShell,
   type PendingSubagentRequest,
@@ -7,7 +9,7 @@ import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { AnyRouter } from "@tanstack/react-router";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
@@ -43,6 +45,7 @@ import {
 } from "./Sidebar.logic";
 import {
   createThreadNotificationGate,
+  isSnoozedForNotification,
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
@@ -126,7 +129,7 @@ export function startThreadNotifications(
     pending.set(notification.tag, { environmentId, threadId, notification, kind });
     updateBadge();
   };
-  // Toast ids by thread key, so hiding or opening a thread can close its open toasts.
+  // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
   const openToasts = new Map<string, Array<ToastId>>();
   const forgetToast = (key: string, toastId: ToastId) => {
     const remaining = (openToasts.get(key) ?? []).filter((id) => id !== toastId);
@@ -189,16 +192,16 @@ export function startThreadNotifications(
     const active = activeThread();
     const title =
       kind === "completion"
-        ? "Thread completed"
+        ? m(msg("Thread completed"))
         : status === "approval"
-          ? "Approval needed"
+          ? m(msg("Approval needed"))
           : status === "limited"
-            ? "Usage limit reached"
+            ? m(msg("Usage limit reached"))
             : status === "failed"
-              ? "Thread failed"
+              ? m(msg("Thread failed"))
               : status === "request"
-                ? "Guest request"
-                : "Input needed";
+                ? m(msg("Guest request"))
+                : m(msg("Input needed"));
     if (hasNotificationSound(mode)) {
       void playNotificationSound(kind, () =>
         hasNotificationSound(getClientSettings().notificationMode),
@@ -232,7 +235,7 @@ export function startThreadNotifications(
             ),
         },
         actionProps: {
-          children: "Open thread",
+          children: m(msg("Open thread")),
           onClick: () => {
             toastManager.close(toastId);
             void router.navigate({
@@ -283,7 +286,7 @@ export function startThreadNotifications(
     const previous = entry.previous;
     const next = new Map<ThreadId, NotificationState>();
     const nextUnread = new Map<string, string>();
-    const now = new Date().toISOString();
+    const nowIso = new Date().toISOString();
     const localVisits = useUiStateStore.getState().threadLastVisitedAtById;
     // A parent here also hears of what its tasks on linked environments ask.
     const subagentRequests = registry.get(
@@ -346,7 +349,7 @@ export function startThreadNotifications(
         thread.archivedAt === null &&
         thread.deletedAt === null &&
         thread.settledOverride !== "settled" &&
-        !effectiveSnoozed(thread, { now }) &&
+        !effectiveSnoozed(thread, { now: nowIso }) &&
         (lastVisitedAt === undefined || hasUnseenCompletion({ ...thread, lastVisitedAt }))
           ? threadNotificationTag(environmentId, thread.id)
           : null;
@@ -372,10 +375,12 @@ export function startThreadNotifications(
     entry.previous = next;
     setUnread(entry, nextUnread);
     entry.gate.retain(new Set(next.keys()));
+    const now = Date.now();
     for (const [prior, state] of changed) {
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
         quiet: state.raw.latestRunStopRequested === true,
+        snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
   };
@@ -451,6 +456,7 @@ export function startThreadNotifications(
 
   const pruneRemovedEnvironments = () => {
     const activeIds = new Set(enabledEnvironmentIds());
+    closeToasts((key) => !activeIds.has(parseThreadKey(key).environmentId));
     const count = pending.size;
     for (const [tag, entry] of pending) {
       if (activeIds.has(entry.environmentId)) continue;
@@ -480,6 +486,8 @@ export function startThreadNotifications(
       });
     }
     if (hasNotificationSound(nextMode)) {
+      // Electron's default autoplay policy needs no gesture, unlike browsers.
+      if (window.desktopBridge) unlockNotificationAudio();
       document.addEventListener("pointerdown", unlockNotificationAudio);
       document.addEventListener("keydown", unlockNotificationAudio);
       stops.push(() => {

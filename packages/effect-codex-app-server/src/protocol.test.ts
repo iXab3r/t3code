@@ -512,18 +512,22 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
     }),
   );
 
-  it.effect.each(["dies", "throws"] as const)(
-    "answers an incoming request whose handler %s, keeping its text out of logs",
-    (outcome) =>
+  it.effect.each([
+    { outcome: "dies", method: "item/tool/requestUserInput", logged: "item/tool/requestUserInput" },
+    { outcome: "throws", method: "codex-handler-secret-sentinel", logged: "unknown" },
+  ] as const)(
+    "answers an incoming request whose handler $outcome, keeping its text out of logs",
+    ({ outcome, method, logged: loggedMethod }) =>
       Effect.gen(function* () {
         const secret = "codex-handler-secret-sentinel";
+        const defect = Object.assign(new Error(secret), { name: secret });
         const { stdio, input, output } = yield* makeInMemoryStdio();
         const logged: Array<string> = [];
         yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
           stdio,
           onRequest: () => {
-            if (outcome === "throws") throw new Error(secret);
-            return Effect.die(new Error(secret));
+            if (outcome === "throws") throw defect;
+            return Effect.die(defect);
           },
         }).pipe(
           Effect.provide(
@@ -540,11 +544,7 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
           ),
         );
 
-        const request = encodeUnknownJsonString({
-          id: 1,
-          method: "item/tool/requestUserInput",
-          params: {},
-        });
+        const request = encodeUnknownJsonString({ id: 1, method, params: {} });
         yield* Queue.offer(
           input,
           encoder.encode(`${request}
@@ -557,6 +557,7 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
         });
         assert.lengthOf(logged, 2);
         assert.notInclude(logged.join(), secret);
+        assert.include(logged.join(), loggedMethod);
       }),
   );
 
@@ -882,6 +883,33 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
     }),
   );
 
+  it.effect("fails pending requests when the exit status lookup dies", () =>
+    Effect.gen(function* () {
+      const { stdio, input, output } = yield* makeInMemoryStdio();
+      const defect = new Error("Injected exit status defect");
+      const terminated = yield* Deferred.make<CodexError.CodexAppServerError>();
+      const transport = yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+        stdio,
+        terminationError: Effect.die(defect),
+        onTermination: (error) => Deferred.succeed(terminated, error).pipe(Effect.asVoid),
+      });
+      const pending = yield* transport.request("thread/read", {}).pipe(Effect.forkScoped);
+      yield* Queue.take(output);
+
+      yield* Queue.end(input);
+
+      const failure = yield* Fiber.join(pending).pipe(
+        Effect.match({
+          onFailure: (error) => error,
+          onSuccess: () => assert.fail("Expected the pending request to fail"),
+        }),
+      );
+      assert.instanceOf(failure, CodexError.CodexAppServerTransportError);
+      assert.strictEqual(failure.cause, defect);
+      assert.strictEqual(yield* Deferred.await(terminated), failure);
+    }),
+  );
+
   it.effect("retires the transport after a defect in the writer", () =>
     Effect.gen(function* () {
       const { stdio: baseStdio } = yield* makeInMemoryStdio();
@@ -961,6 +989,38 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
         );
         assert.strictEqual(requestFailure, failure);
       }
+    }),
+  );
+
+  it.effect("reports the process exit when a write fails because the process exited", () =>
+    Effect.gen(function* () {
+      const { stdio: baseStdio } = yield* makeInMemoryStdio();
+      const exitError = new CodexError.CodexAppServerProcessExitedError({ code: 1, pid: 123 });
+      const transport = yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+        stdio: Stdio.make({
+          ...baseStdio,
+          stdout: () =>
+            Sink.forEach(() =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "Unknown",
+                  module: "Stdio",
+                  method: "stdout",
+                  cause: new Error("EPIPE"),
+                }),
+              ),
+            ),
+        }),
+        terminationError: Effect.succeed(exitError),
+      });
+
+      const failure = yield* transport.request("initialize", {}).pipe(
+        Effect.match({
+          onFailure: (error) => error,
+          onSuccess: () => assert.fail("Expected the exited process to fail the request"),
+        }),
+      );
+      assert.strictEqual(failure, exitError);
     }),
   );
 
