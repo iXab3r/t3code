@@ -230,8 +230,11 @@ async function buildLinux(version, arch) {
           : []),
       ]),
     ];
-    if (arch === "arm64") run("runuser", ["-u", "node", "--", "dbus-run-session", ...smokeArgs]);
-    else run("dbus-run-session", smokeArgs);
+    // Chromium's SingletonSocket must fit the 108-byte Unix socket path; CI temp paths can be longer.
+    const smokeEnv = { env: { ...process.env, TMPDIR: "/tmp" } };
+    if (arch === "arm64")
+      run("runuser", ["-u", "node", "--", "dbus-run-session", ...smokeArgs], smokeEnv);
+    else run("dbus-run-session", smokeArgs, smokeEnv);
     if (assets.includes("builder-debug.yml")) {
       await NodeFSP.rename(
         NodePath.join(linux, "builder-debug.yml"),
