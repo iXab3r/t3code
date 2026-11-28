@@ -202,6 +202,8 @@ async function buildLinux(version, arch) {
         { mode: 0o755 },
       );
       // Electron's sandboxed renderer rejects root under QEMU even with --no-sandbox.
+      // The check runs as node, and a CI checkout may be root-only (umask 0077).
+      run("chmod", ["-R", "a+rX", process.cwd()]);
       await NodeFSP.chmod(temp, 0o755);
       await NodeFSP.chown(
         diagnostics,
