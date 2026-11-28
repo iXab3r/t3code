@@ -10,5 +10,6 @@ $env:npm_config_msvs_version = '2022'
 $env:GYP_MSVS_VERSION = '2022'
 
 if (-not [Environment]::UserInteractive) { throw 'T3 desktop checks require an interactive agent.' }
-& "$env:VP_HOME\bin\vp.exe" env exec --node 26.12.1 --package-manager pnpm@12.14.0 node scripts/personal-release/run.mjs windows
+$package = Get-Content package.json -Raw | ConvertFrom-Json
+& "$env:VP_HOME\bin\vp.exe" env exec --node $package.engines.node --package-manager $package.packageManager node scripts/personal-release/run.mjs windows
 exit $LASTEXITCODE

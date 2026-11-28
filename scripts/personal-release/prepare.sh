@@ -30,4 +30,6 @@ if ! command -v vp >/dev/null; then
   curl --location --fail --silent --show-error https://vite.plus -o /tmp/t3-vp.sh
   VP_VERSION=1.4.0 bash /tmp/t3-vp.sh
 fi
-vp env exec --node 26.12.1 --package-manager pnpm@12.14.0 node scripts/personal-release/run.mjs "$phase" "$@"
+node_version=$(node -p 'require("./package.json").engines.node')
+package_manager=$(node -p 'require("./package.json").packageManager')
+vp env exec --node "$node_version" --package-manager "$package_manager" node scripts/personal-release/run.mjs "$phase" "$@"
