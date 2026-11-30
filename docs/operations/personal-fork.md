@@ -56,6 +56,12 @@ of re-merging it.
 - **Desktop launch check flags**: `scripts/smoke-desktop-app.ts` keeps
   `--step-timeout-seconds` and `--electron-arg` for ARM64 checks under QEMU;
   upstream adds its own flags in the same block. Take both.
+- **Windows packaging on our agents**: `scripts/build-desktop-artifact.ts`. Server ASAR
+  unpack globs are anchored at the source directory, because Vivarium stages under
+  `builds\.inputs` and asar's `**` does not cross dot directories. The payload budget
+  ignores `resources/server-compile-cache`: upstream packages Windows on other hosts,
+  which skip that cache, while our native build writes one file per bundle chunk.
+  Keep upstream's limit; the over-budget error lists the payload files.
 - **`knip.jsonc` entries** for `scripts/personal-release/*.mjs` and the fork
   **README** installation section: keep ours alongside upstream's additions.
 
