@@ -62,6 +62,10 @@ of re-merging it.
   ignores `resources/server-compile-cache`: upstream packages Windows on other hosts,
   which skip that cache, while our native build writes one file per bundle chunk.
   Keep upstream's limit; the over-budget error lists the payload files.
+- **Self-signed macOS builds**: `scripts/build-desktop-artifact.ts` swaps in
+  `scripts/personal-release/sign-macos.mjs` when `T3CODE_MACOS_SELF_SIGN_IDENTITY` is
+  set. electron-builder only finds trusted identities, so the hook replaces its ad hoc
+  identity with ours; keep it beside upstream's `--signed` branch.
 - **`knip.jsonc` entries** for `scripts/personal-release/*.mjs` and the fork
   **README** installation section: keep ours alongside upstream's additions.
 
@@ -75,13 +79,13 @@ build scripts, and shipped user docs do. The former TeamCity project at
 build.eyeauras.net is paused with its trigger disabled and is kept only for history.
 
 The chain prepares the shared bundle, Linux x64 AppImage and WSL runtime, packages
-and checks Windows x64 in an interactive user session, then validates and publishes
-the matching assets to [our GitHub releases](https://github.com/iXab3r/t3code/releases).
-The desktop updater uses that repository's nightly feed. macOS packaging will be
-added when the macOS agent is ready. The AppImage is the Linux desktop; the
+and checks Windows x64 in an interactive user session and macOS ARM64 on our Mac,
+then validates and publishes the matching assets to
+[our GitHub releases](https://github.com/iXab3r/t3code/releases).
+The desktop updater uses that repository's nightly feed. The AppImage is the Linux desktop; the
 Linux `.tar.gz` archive is a CLI/WSL runtime. Linux launch checks extract the
 AppImage and open a seeded thread under Xvfb before publishing. Release staging
-requires Windows, Linux x64, and Linux ARM64 manifests to match the source revision
+requires Windows, macOS ARM64, Linux x64, and Linux ARM64 manifests to match the source revision
 and release version, with all desktop, update-feed, and CLI assets present.
 
 Publish user-facing patch notes in English with every release. Separate imported
@@ -113,6 +117,17 @@ are unchanged.
 The emulated desktop check runs as the container's `node` user, disables short V8
 builtin calls, and runs the backend without JIT through a temporary QEMU launcher.
 These settings apply only to the launch check, not to published packages.
+
+`MacArm64` runs on the owner's logged-in Mac, which also runs their own T3 Code, so
+it must stay out of their way: CI keeps its own Vite+ under `~/.t3-ci`, and the launch
+check uses a private HOME and a mock keychain instead of the real profile and login
+keychain. The app is signed with our self-signed certificate (`env.T3_MAC_SIGN_P12`
+and `env.T3_MAC_SIGN_P12_PASSWORD` on the `T3Personal` project), imported into a
+throwaway keychain for each build. Its designated requirement pins that certificate,
+which is what lets updates install and privacy grants survive them, so replacing the
+certificate breaks updates for existing installs: users must reinstall once. It is not
+notarized, so first installs need **Open Anyway**. Moving to an Apple Developer ID
+later means using upstream's `--signed` path, which also needs passkey provisioning.
 
 Vivarium owns the build configuration on the server; nothing synchronizes it from
 this repository, so change jobs there, not in `.teamcity/`. `.teamcity/` and

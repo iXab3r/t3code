@@ -37,7 +37,7 @@ follow the [fx setup guide](docs/user/providers-fx.md).
 | Windows x64                         | `T3-Code-<version>-x64.exe` desktop installer, or `t3-<version>-win32-x64.zip` standalone CLI                                      |
 | Linux x64, including Nobara and WSL | `T3-Code-<version>-x86_64.AppImage` desktop app, or `t3-<version>-linux-x64.tar.gz` standalone CLI/runtime                         |
 | Linux ARM64                         | `T3-Code-<version>-arm64.AppImage` desktop app, `T3-Code-<version>-arm64.deb`, or `t3-<version>-linux-arm64.tar.gz` standalone CLI |
-| macOS                               | Personal packages are not published yet; packaging will be added when the Mac build agent is ready                                 |
+| macOS on Apple silicon              | `T3-Code-<version>-arm64.dmg` desktop app, or `t3-<version>-darwin-arm64.tar.gz` standalone CLI                                    |
 
 ### Windows desktop
 
@@ -68,7 +68,19 @@ on Windows. The `.tar.gz` asset is the standalone CLI/WSL runtime, not the deskt
 Choose `x86_64` for x64 PCs such as Nobara desktops, or `arm64` for ARM64 machines.
 Debian and Ubuntu users can also install the release's matching `amd64.deb` or `arm64.deb` package.
 
-### Standalone CLI on Windows or Linux
+### macOS desktop
+
+Open the `.dmg` from a personal release and drag T3 Code into Applications. It
+installs as `T3 Code (Nightly)`, replacing an official nightly if one is installed,
+and from then on updates from this fork.
+
+The personal build is signed with this fork's own certificate rather than an Apple
+Developer ID, so macOS blocks the first launch. After the warning, open
+**System Settings → Privacy & Security** and choose **Open Anyway**. Updates install
+without asking again, and permissions you grant, such as microphone or files, carry
+over between versions.
+
+### Standalone CLI
 
 Extract the matching CLI archive into its own folder and keep all its contents
 together, including `client`, `resource-monitor`, and any bundled libraries.
@@ -81,12 +93,16 @@ On Windows:
 .\t3.exe serve
 ```
 
-On Linux:
+On Linux or macOS:
 
 ```sh
 ./t3 --help
 ./t3 serve
 ```
+
+On macOS, an archive downloaded in a browser is quarantined and the unsigned
+`t3` will not start; clear that once with `xattr -dr com.apple.quarantine .` in the
+extracted folder.
 
 Open the browser/pairing URL printed by the command. Authenticate a provider on
 that host before starting an agent thread. Add the extracted folder to your
