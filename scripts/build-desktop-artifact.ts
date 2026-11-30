@@ -3105,8 +3105,19 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  // asar matches unpack globs against absolute paths without `dot`, so a leading `**` never crosses
+  // a dot directory above the source (CI agents stage under one). Anchor every glob at the source.
+  const sourceRoot = input.sourceDir.split(path.sep).join("/");
+  if (/[\\*?[\]{}(),]/.test(sourceRoot)) {
+    return yield* new WindowsServerSidecarPackError({
+      asarPath: input.asarPath,
+      cause: new Error(`server source path contains glob syntax: ${sourceRoot}`),
+    });
+  }
   // Unpack/sign only Windows PE addons; packages also carry foreign prebuilds that Authenticode cannot sign.
-  const unpackGlobs: string[] = [...WINDOWS_SERVER_ASAR_UNPACK_GLOBS];
+  const unpackGlobs: string[] = WINDOWS_SERVER_ASAR_UNPACK_GLOBS.map(
+    (glob) => `${sourceRoot}/${glob}`,
+  );
   for (const entry of yield* fs.readDirectory(input.sourceDir, { recursive: true })) {
     if (!entry.endsWith(".node")) continue;
     const addonPath = path.join(input.sourceDir, entry);
@@ -3121,7 +3132,7 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
         cause: new Error(`native addon path contains glob syntax: ${posixPath}`),
       });
     }
-    unpackGlobs.push(`**/${posixPath}`);
+    unpackGlobs.push(`${sourceRoot}/${posixPath}`);
   }
   yield* Effect.tryPromise({
     try: () =>
