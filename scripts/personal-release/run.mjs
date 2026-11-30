@@ -125,7 +125,8 @@ async function buildLinux(version, arch) {
   ]);
   const linux = NodePath.join(output, "linux");
   const diagnostics = NodePath.join(output, "linux-launch-check");
-  const tempParent = NodePath.resolve(NodeOS.tmpdir());
+  // The ARM64 check runs as node, which cannot traverse the agent's root-only temp directory.
+  const tempParent = arch === "arm64" ? "/tmp" : NodePath.resolve(NodeOS.tmpdir());
   const temp = await NodeFSP.mkdtemp(NodePath.join(tempParent, "t3-personal-linux-"));
   if (
     NodePath.dirname(temp) !== tempParent ||
