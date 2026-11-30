@@ -5,6 +5,8 @@ set -euo pipefail
 export CI=true
 export VP_HOME="$HOME/.t3-ci/vite-plus"
 export RUSTUP_TOOLCHAIN=1.96.1
+# An empty wrapper overrides a personal sccache, whose socket path the agent's temp exceeds.
+export RUSTC_WRAPPER=
 export PATH="$VP_HOME/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 
 if [[ "$(launchctl managername)" != Aqua ]]; then
