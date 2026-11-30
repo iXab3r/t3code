@@ -1415,6 +1415,23 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.instanceOf(error, WindowsPackagedPayloadValidationError);
         assert.equal(error.reason, "file-limit-exceeded");
         assert.isAbove(error.fileCount ?? 0, 2);
+
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cacheDir = path.join(fixture.packagedAppDir, "resources", "server-compile-cache");
+        yield* fs.makeDirectory(cacheDir, { recursive: true });
+        for (const name of ["manifest.json", "083aa760", "0e90b829"]) {
+          yield* fs.writeFileString(path.join(cacheDir, name), "cache");
+        }
+        const withCache = yield* validateWindowsPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch: "x64",
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+          fileLimit: 2,
+        }).pipe(Effect.flip);
+        assert.instanceOf(withCache, WindowsPackagedPayloadValidationError);
+        assert.equal(withCache.fileCount, error.fileCount);
       }),
     ),
   );

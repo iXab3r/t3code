@@ -1066,8 +1066,7 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
-// Dictation ships CPU-specific native DLLs alongside the Electron payload.
-export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 96;
+export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 80;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
@@ -3589,7 +3588,12 @@ export const validateWindowsPackagedPayload = Effect.fn(
     }
   }
 
-  const payloadFiles = yield* listPayloadFiles(packagedAppDir);
+  // Native Windows builds also write the server compile cache (one file per bundle chunk); cross-host
+  // builds skip it, so the budget covers the rest of the payload.
+  const compileCacheDir = `${path.join("resources", "server-compile-cache")}${path.sep}`;
+  const payloadFiles = (yield* listPayloadFiles(packagedAppDir)).filter(
+    (file) => !file.startsWith(compileCacheDir),
+  );
   const fileCount = payloadFiles.length;
   if (fileCount > fileLimit) {
     return yield* new WindowsPackagedPayloadValidationError({
