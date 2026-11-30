@@ -38,6 +38,7 @@
         "mobile-native-client.ts",
         "personal-release/run.mjs",
         "personal-release/check-updater.mjs",
+        "personal-release/sign-macos.mjs",
         // e2e loads its config and the scenarios by path, and starts the app script.
         "e2e.config.ts",
         "prove-scenario.ts",

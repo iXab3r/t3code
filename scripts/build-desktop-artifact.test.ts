@@ -587,6 +587,37 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     }),
   );
 
+  it.effect("signs personal macOS builds with the self-signed identity hook", () =>
+    Effect.gen(function* () {
+      const build = (signed: boolean) =>
+        createBuildConfig("mac", "dmg", "1.2.3", signed, false, undefined, undefined);
+      const unsigned = (yield* build(false)).mac as Record<string, unknown>;
+      assert.isUndefined(unsigned.identity);
+      assert.isUndefined(unsigned.sign);
+
+      const personal = (yield* build(false).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { T3CODE_MACOS_SELF_SIGN_IDENTITY: "ABC" } }),
+          ),
+        ),
+      )).mac as Record<string, unknown>;
+      assert.equal(personal.identity, "-");
+      assert.isFalse(personal.hardenedRuntime);
+      assert.match(String(personal.sign), /personal-release[\\/]sign-macos\.mjs$/);
+
+      const official = (yield* build(true).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { T3CODE_MACOS_SELF_SIGN_IDENTITY: "ABC" } }),
+          ),
+        ),
+      )).mac as Record<string, unknown>;
+      assert.isUndefined(official.identity);
+      assert.match(String(official.sign), /scripts[\\/]sign-macos\.ts$/);
+    }),
+  );
+
   it.effect("names the Electron window class in the Linux desktop entry", () =>
     Effect.gen(function* () {
       const linux = yield* createBuildConfig(

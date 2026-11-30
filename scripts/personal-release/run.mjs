@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-global-process-runtime -- CI bootstrap runs before workspace dependencies are installed. */
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -256,6 +257,205 @@ async function buildLinux(version, arch) {
   }
 }
 
+// The personal certificate is self-signed, so it lives in a throwaway keychain for one build.
+async function importMacSigningCertificate(temp) {
+  const certificate = process.env.T3_MAC_SIGN_P12?.trim();
+  const certificatePassword = process.env.T3_MAC_SIGN_P12_PASSWORD;
+  if (!certificate || !certificatePassword) throw new Error("Missing macOS signing certificate.");
+  const keychain = NodePath.join(temp, "signing.keychain-db");
+  const keychainPassword = NodeCrypto.randomBytes(24).toString("hex");
+  const p12 = NodePath.join(temp, "signing.p12");
+  await NodeFSP.writeFile(p12, Buffer.from(certificate, "base64"), { mode: 0o600 });
+  run("security", ["create-keychain", "-p", keychainPassword, keychain]);
+  run("security", ["set-keychain-settings", keychain]);
+  run("security", ["unlock-keychain", "-p", keychainPassword, keychain]);
+  run(
+    "security",
+    ["import", p12, "-k", keychain, "-P", certificatePassword, "-T", "/usr/bin/codesign"],
+    {
+      stdio: ["ignore", "ignore", "inherit"],
+    },
+  );
+  await NodeFSP.rm(p12);
+  run(
+    "security",
+    [
+      "set-key-partition-list",
+      "-S",
+      "apple-tool:,apple:,codesign:",
+      "-s",
+      "-k",
+      keychainPassword,
+      keychain,
+    ],
+    {
+      stdio: ["ignore", "ignore", "inherit"],
+    },
+  );
+  const identity = /^\s*\d+\)\s+([0-9A-F]{40})\s+"T3 Personal Code Signing"/m.exec(
+    capture("security", ["find-identity", "-p", "codesigning", keychain]),
+  )?.[1];
+  if (!identity) throw new Error("The macOS signing certificate has no usable identity.");
+  return { keychain, identity };
+}
+
+// codesign resolves identities only from the search list, even when given --keychain.
+// Entries from a cancelled build's deleted keychain are dropped on the next restore.
+function macKeychainSearchList() {
+  return capture("security", ["list-keychains", "-d", "user"])
+    .split("\n")
+    .map((line) => line.trim().replace(/^"|"$/g, ""))
+    .filter((path) => path && !path.startsWith("/tmp/t3-personal-mac-"));
+}
+
+async function buildMac(version) {
+  const rustTarget = "aarch64-apple-darwin";
+  node(["apps/server/scripts/cli.ts", "build-exe", "--verbose"]);
+  run("cargo", [
+    "build",
+    "--locked",
+    "--release",
+    "--target",
+    rustTarget,
+    "--manifest-path",
+    "native/resource-monitor/Cargo.toml",
+  ]);
+  const resourceDir = NodePath.join(output, "resource-monitor", "darwin-arm64");
+  await NodeFSP.mkdir(resourceDir, { recursive: true });
+  await NodeFSP.cp(
+    `native/resource-monitor/target/${rustTarget}/release/t3-resource-monitor`,
+    NodePath.join(resourceDir, "t3-resource-monitor"),
+  );
+  const mac = NodePath.join(output, "mac");
+  node([
+    "scripts/build-cli-archive.ts",
+    "--platform",
+    "mac",
+    "--arch",
+    "arm64",
+    "--version",
+    version,
+    "--resource-monitor-dir",
+    NodePath.dirname(resourceDir),
+    "--output-dir",
+    mac,
+  ]);
+  node([
+    "scripts/smoke-cli-archive.ts",
+    "--archive",
+    NodePath.join(mac, `t3-${version}-darwin-arm64.tar.gz`),
+    "--expect-version",
+    version,
+  ]);
+  const diagnostics = NodePath.join(output, "mac-launch-check");
+  // Chromium's singleton socket path must stay short; the macOS per-user temp path is long.
+  const temp = await NodeFSP.mkdtemp("/tmp/t3-personal-mac-");
+  if (NodePath.dirname(temp) !== "/tmp" || !NodePath.basename(temp).startsWith("t3-personal-mac-"))
+    throw new Error("Unexpected macOS packaging temporary directory.");
+  await NodeFSP.mkdir(diagnostics);
+  const searchList = macKeychainSearchList();
+  let keychain;
+  let mount;
+  try {
+    const signing = await importMacSigningCertificate(temp);
+    keychain = signing.keychain;
+    run("security", ["list-keychains", "-d", "user", "-s", keychain, ...searchList]);
+    node(
+      [
+        "scripts/build-desktop-artifact.ts",
+        "--platform",
+        "mac",
+        "--target",
+        "dmg",
+        "--arch",
+        "arm64",
+        "--build-version",
+        version,
+        "--skip-build",
+        "--output-dir",
+        mac,
+      ],
+      {
+        env: {
+          ...process.env,
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+          T3CODE_MACOS_SELF_SIGN_IDENTITY: signing.identity,
+          T3CODE_MACOS_SIGN_KEYCHAIN: keychain,
+        },
+      },
+    );
+    const assets = await NodeFSP.readdir(mac);
+    const dmgs = assets.filter((name) => name.endsWith(".dmg"));
+    if (dmgs.length !== 1) throw new Error("Expected exactly one macOS disk image.");
+    mount = NodePath.join(temp, "dmg");
+    run("hdiutil", [
+      "attach",
+      "-nobrowse",
+      "-readonly",
+      "-mountpoint",
+      mount,
+      NodePath.join(mac, dmgs[0]),
+    ]);
+    const apps = (await NodeFSP.readdir(mount)).filter((name) => name.endsWith(".app"));
+    if (apps.length !== 1) throw new Error("Expected exactly one app in the macOS disk image.");
+    const app = NodePath.join(mount, apps[0]);
+    run("codesign", ["--verify", "--deep", "--strict", app]);
+    // Updates and privacy grants follow the designated requirement, so it must name our certificate.
+    const requirement = NodeChildProcess.spawnSync("codesign", ["-d", "-r-", app], {
+      encoding: "utf8",
+    });
+    if (
+      !`${requirement.stdout}${requirement.stderr}`.includes(
+        `certificate root = H"${signing.identity.toLowerCase()}"`,
+      )
+    )
+      throw new Error("The macOS app is not signed with the personal certificate.");
+    const feed = await NodeFSP.readFile(
+      NodePath.join(app, "Contents", "Resources", "app-update.yml"),
+      "utf8",
+    );
+    if (!/^owner:\s*iXab3r\s*$/m.test(feed) || !/^repo:\s*t3code\s*$/m.test(feed))
+      throw new Error("macOS updater points outside the personal fork.");
+    await NodeFSP.writeFile(NodePath.join(diagnostics, "app-update.yml"), feed);
+    const executable = capture("/usr/libexec/PlistBuddy", [
+      "-c",
+      "Print :CFBundleExecutable",
+      NodePath.join(app, "Contents", "Info.plist"),
+    ]);
+    // The agent is a person's logged-in Mac: a private HOME keeps the check off their real
+    // T3 Code profile, and the mock keychain keeps it from prompting for their login keychain.
+    const home = NodePath.join(temp, "home");
+    await NodeFSP.mkdir(home);
+    node(
+      [
+        "scripts/smoke-desktop-app.ts",
+        "--executable",
+        NodePath.join(app, "Contents", "MacOS", executable),
+        "--artifacts-dir",
+        diagnostics,
+        "--electron-arg=--use-mock-keychain",
+      ],
+      { env: { ...process.env, HOME: home, TMPDIR: temp } },
+    );
+    if (assets.includes("builder-debug.yml"))
+      await NodeFSP.rename(
+        NodePath.join(mac, "builder-debug.yml"),
+        NodePath.join(diagnostics, "builder-debug.yml"),
+      );
+    await writeManifest(mac, { version, revision, repository });
+    message("publishArtifacts", "ci-out/mac/* => mac");
+  } finally {
+    message("publishArtifacts", "ci-out/mac-launch-check/** => mac-launch-check");
+    if (mount)
+      NodeChildProcess.spawnSync("hdiutil", ["detach", mount, "-force"], { stdio: "ignore" });
+    if (keychain) {
+      run("security", ["list-keychains", "-d", "user", "-s", ...searchList]);
+      NodeChildProcess.spawnSync("security", ["delete-keychain", keychain], { stdio: "ignore" });
+    }
+    await NodeFSP.rm(temp, { recursive: true, force: true });
+  }
+}
+
 // Agent checkouts persist, so stale hashed chunks would sit beside the extracted bundle.
 async function extractBundle() {
   for (const dir of ["apps/server/dist", "apps/desktop/dist-electron"])
@@ -430,6 +630,19 @@ if (phase === "check-github") {
   )
     throw new Error("Unexpected packaging temporary directory.");
   await NodeFSP.rm(temp, { recursive: true, force: true });
+} else if (phase === "mac") {
+  if (process.platform !== "darwin" || process.arch !== "arm64")
+    throw new Error("macOS packaging requires an Apple silicon agent.");
+  const manifest = await verifyManifest(NodePath.join(input, "prepare"), revision, undefined, [
+    "js-bundle.tar.gz",
+  ]);
+  const { version } = manifest;
+  await resetOutput();
+  install();
+  node(["scripts/update-release-package-versions.ts", version]);
+  await extractBundle();
+  await buildMac(version);
+  message("buildNumber", version);
 } else if (phase === "stage-release") {
   const sources = [
     {
@@ -440,6 +653,10 @@ if (phase === "check-github") {
     {
       directory: "linux-arm64",
       assets: ["-arm64.AppImage", "-arm64.deb", "-linux-arm64.tar.gz", "nightly-linux-arm64.yml"],
+    },
+    {
+      directory: "mac",
+      assets: ["-arm64.dmg", "-arm64.zip", "-darwin-arm64.tar.gz", "nightly-mac.yml"],
     },
   ];
   let version;
@@ -468,10 +685,10 @@ if (phase === "check-github") {
   message("buildNumber", version);
   message("publishArtifacts", "ci-out/release/* => release");
   console.log(
-    `Validated Windows and Linux x64/ARM64 v${version} at ${revision}; release assets are staged.`,
+    `Validated Windows, macOS ARM64, and Linux x64/ARM64 v${version} at ${revision}; release assets are staged.`,
   );
 } else {
   throw new Error(
-    "Usage: run.mjs <check-github|prepare counter|linux-arm64|windows|stage-release>",
+    "Usage: run.mjs <check-github|prepare counter|linux-arm64|windows|mac|stage-release>",
   );
 }

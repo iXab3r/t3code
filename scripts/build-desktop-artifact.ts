@@ -2886,6 +2886,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "mac") {
     const path = yield* Path.Path;
     const repoRoot = yield* RepoRoot;
+    const selfSignIdentity = yield* Config.String("T3CODE_MACOS_SELF_SIGN_IDENTITY").pipe(
+      Config.option,
+    );
     buildConfig.mac = {
       target: target === "dmg" ? [target, "zip"] : [target],
       icon: "icon.icns",
@@ -2934,6 +2937,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         },
       ],
       ...(signed ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") } : {}),
+      // Personal releases sign with a self-signed certificate: a stable identity keeps updates and
+      // TCC grants working. electron-builder only finds trusted identities, so the hook swaps in ours.
+      ...(!signed && Option.isSome(selfSignIdentity)
+        ? {
+            identity: "-",
+            hardenedRuntime: false,
+            sign: path.join(repoRoot, "scripts/personal-release/sign-macos.mjs"),
+          }
+        : {}),
       ...(macPasskeySigning
         ? {
             entitlements: macPasskeySigning.entitlementsPath,
