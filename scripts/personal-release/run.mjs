@@ -67,6 +67,8 @@ async function resetOutput() {
     throw new Error("Unsafe output directory.");
   await NodeFSP.rm(output, { recursive: true, force: true });
   await NodeFSP.mkdir(output);
+  // An agent runs one build per checkout, so a lock left here belongs to a cancelled build.
+  await NodeFSP.rm(NodePath.join(root, ".desktop-build.lock"), { recursive: true, force: true });
 }
 function install() {
   vp([
