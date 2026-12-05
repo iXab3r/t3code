@@ -23,6 +23,8 @@ fx, and ACP providers.
 This list describes shipped differences. Keep it current when a fork feature is
 added, changed, or removed; see the [fork workflow](docs/operations/personal-fork.md).
 
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+
 ## Installation
 
 Download the newest published nightly from

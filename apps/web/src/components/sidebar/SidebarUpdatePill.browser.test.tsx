@@ -3,13 +3,15 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { act, render } from "../../../test/render";
+import { act, render, stubGlobal } from "../../../test/render";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
+    version: 0,
+    isElectron: true,
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
     hasProviderUpdates: false,
@@ -20,6 +22,7 @@ const mocks = vi.hoisted(() => {
       return () => listeners.delete(listener);
     },
     notify: () => {
+      mocks.version += 1;
       for (const listener of listeners) listener();
     },
   };
@@ -32,10 +35,11 @@ vi.mock("../../state/desktopUpdate", async (importOriginal) => ({
     () => mocks.update,
   ),
 }));
-// The pill only renders in the desktop app.
 vi.mock("../../env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../env")>()),
-  isElectron: true,
+  get isElectron() {
+    return mocks.isElectron;
+  },
 }));
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -44,6 +48,7 @@ vi.mock("./useUpdateEverything", async () => {
       _version: string | null,
       options?: { includeProviderUpdates: boolean },
     ) => {
+      useSyncExternalStore(mocks.subscribe, () => mocks.version);
       const hasAppUpdates = useSyncExternalStore(mocks.subscribe, () => mocks.hasAppUpdates);
       return {
         hasUpdates: mocks.hasUpdates,
@@ -54,6 +59,7 @@ vi.mock("./useUpdateEverything", async () => {
         providerCount:
           mocks.hasProviderUpdates && options?.includeProviderUpdates !== false ? 1 : 0,
         rows: mocks.rows,
+        machines: [],
         restarts: [],
       };
     },
@@ -88,6 +94,7 @@ const RELEASE_NOTES: DesktopUpdateState["releaseNotes"] = [
 function setup(
   update: DesktopUpdateState | null,
   {
+    isElectron = true,
     hasUpdates = false,
     hasProviderUpdates = false,
     hasAppUpdates = false,
@@ -96,9 +103,11 @@ function setup(
     hasUpdates?: boolean;
     hasProviderUpdates?: boolean;
     hasAppUpdates?: boolean;
+    isElectron?: boolean;
     rows?: ReadonlyArray<UpdateEverythingRow>;
   } = {},
 ) {
+  mocks.isElectron = isElectron;
   mocks.update = update;
   mocks.hasUpdates = hasUpdates;
   mocks.hasProviderUpdates = hasProviderUpdates;
@@ -145,6 +154,24 @@ describe("SidebarUpdatePill release notes", () => {
     );
     await expect.element(page.getByText("One-time tasks.", { exact: true })).toBeVisible();
     await expect.element(page.getByText("Plus 2 more bug fixes.")).toBeVisible();
+  });
+
+  it("names the app update and its age while other machines have updates", async () => {
+    using _now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-01T22:30:00Z"));
+    setup(
+      {
+        ...nightlyUpdate([{ ...RELEASE_NOTES[0]!, releasedAt: "2026-12-01T17:25:38.754Z" }]),
+        status: "downloaded",
+        downloadedVersion: "0.0.50-nightly.2",
+      },
+      { hasUpdates: true },
+    );
+    await using _screen = await render(<SidebarUpdatePill />);
+    await userEvent.tab();
+
+    await expect.element(page.getByText("Update ready to install")).toBeVisible();
+    await expect.element(page.getByText("0.0.50-nightly.2 · 5h ago")).toBeVisible();
+    expect(releaseNotes()?.textContent).not.toContain("Update everything");
   });
 });
 
@@ -234,6 +261,22 @@ describe("SidebarUpdatePill update everything", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(button.element()));
   });
 
+  it("checks this app too when it has no update on offer", async () => {
+    const upToDate: DesktopUpdateState = {
+      ...nightlyUpdate([]),
+      status: "up-to-date",
+      availableVersion: null,
+    };
+    const checkForUpdate = vi.fn(async () => ({ checked: true, state: upToDate }));
+    using _bridge = stubGlobal("desktopBridge", { checkForUpdate });
+    setup(upToDate, { hasUpdates: true });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(checkForUpdate).toHaveBeenCalledOnce();
+  });
+
   it("exposes the machines as a table with each value in its column", async () => {
     const label = "DESKTOP-WORKSTATION-UPSTAIRS";
     setup(null, {
@@ -250,5 +293,101 @@ describe("SidebarUpdatePill update everything", () => {
     const row = table.getByRole("row", { name: new RegExp(label) });
     await expect.element(row.getByRole("cell", { name: label, exact: true })).toBeVisible();
     await expect.element(row.getByRole("cell", { name: "Claude", exact: true })).toBeVisible();
+  });
+
+  it("avoids an empty 0-machine table and disables Update when only skipped machines remain", async () => {
+    setup(null, {
+      hasUpdates: true,
+      rows: [
+        {
+          environmentId: null,
+          label: "Remote box",
+          app: null,
+          skipped: "not connected",
+          providers: [],
+        },
+      ],
+    });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    await expect.element(page.getByText("Nothing to update")).toBeVisible();
+    await expect.element(page.getByText("1 skipped")).toBeVisible();
+    await expect.element(page.getByText("Update 0 machines?")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("table")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+  });
+
+  it("shows skipped remote servers before a desktop update when every remote is skipped", async () => {
+    // useUpdateEverything reports no updates when every outdated remote lands in `skipped`.
+    setup(nightlyUpdate([]), {
+      hasUpdates: false,
+      rows: [
+        {
+          environmentId: null,
+          label: "This Mac",
+          app: "this-app",
+          skipped: null,
+          providers: [],
+        },
+        {
+          environmentId: null,
+          label: "codespaces-123ad6",
+          app: null,
+          skipped: "on the stable channel",
+          providers: [],
+        },
+      ],
+    });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: /0\.0\.50-nightly\.2/ }));
+
+    await userEvent.click(page.getByRole("button", { name: "1 skipped" }));
+    await expect.element(page.getByText("codespaces-123ad6")).toBeVisible();
+    await expect.element(page.getByText("on the stable channel")).toBeVisible();
+  });
+
+  it("keeps the dialog mounted without losing state on web when updates clear while it is open", async () => {
+    const skippedRow: UpdateEverythingRow = {
+      environmentId: null,
+      label: "Remote box",
+      app: null,
+      skipped: "not connected",
+      providers: [],
+    };
+    setup(null, {
+      isElectron: false,
+      hasUpdates: true,
+      rows: [
+        {
+          environmentId: null,
+          label: "Local server",
+          app: null,
+          skipped: null,
+          providers: ["Codex"],
+        },
+        skippedRow,
+      ],
+    });
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+
+    await expect.element(page.getByText("Update 1 machine?")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "1 skipped" }));
+    await expect.element(page.getByText("Remote box")).toBeVisible();
+
+    await act(() => {
+      mocks.hasUpdates = false;
+      mocks.rows = [skippedRow];
+      mocks.notify();
+    });
+
+    await expect
+      .element(screen.getByRole("button", { name: "Update everything" }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText("Nothing to update")).toBeVisible();
+    await expect.element(page.getByText("Remote box")).toBeVisible();
+    await expect.element(page.getByRole("table")).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
   });
 });
