@@ -116,14 +116,19 @@ async function buildLinux(version, arch) {
     output,
   ]);
   const runtime = `t3-${version}-linux-${arch}.tar.gz`;
-  node([
-    "scripts/smoke-cli-archive.ts",
-    "--archive",
-    NodePath.join(output, runtime),
-    "--expect-version",
-    version,
-    ...(arch === "arm64" ? ["--startup-timeout-seconds", "180"] : []),
-  ]);
+  // Both the CLI process proxy and Chromium create Unix sockets under the smoke test's temp root.
+  const smokeEnv = { env: { ...process.env, TMPDIR: "/tmp" } };
+  node(
+    [
+      "scripts/smoke-cli-archive.ts",
+      "--archive",
+      NodePath.join(output, runtime),
+      "--expect-version",
+      version,
+      ...(arch === "arm64" ? ["--startup-timeout-seconds", "180"] : []),
+    ],
+    smokeEnv,
+  );
   const linux = NodePath.join(output, "linux");
   const diagnostics = NodePath.join(output, "linux-launch-check");
   // The ARM64 check runs as node, which cannot traverse the agent's root-only temp directory.
@@ -236,8 +241,6 @@ async function buildLinux(version, arch) {
           : []),
       ]),
     ];
-    // Chromium's SingletonSocket must fit the 108-byte Unix socket path; CI temp paths can be longer.
-    const smokeEnv = { env: { ...process.env, TMPDIR: "/tmp" } };
     if (arch === "arm64")
       run("runuser", ["-u", "node", "--", "dbus-run-session", ...smokeArgs], smokeEnv);
     else run("dbus-run-session", smokeArgs, smokeEnv);
