@@ -174,10 +174,10 @@ export function ComposerSpeechControls(
   if (props.floatingStatus) {
     const discard = gt`Discard recording`;
     return (
-      <div className="group/voice relative flex shrink-0">
+      <div className="group/voice relative flex shrink-0 items-center self-stretch">
         <ComposerSpeechButton {...props} />
         {props.state.phase === "recording" ? (
-          <div className="invisible absolute inset-x-0 top-full z-30 flex justify-center sm:pt-1 group-hover/voice:visible group-focus-within/voice:visible pointer-coarse:visible [@media(hover:none)]:visible">
+          <div className="invisible absolute inset-x-0 top-full z-30 mt-2 flex -translate-y-1/2 justify-center group-hover/voice:visible group-focus-within/voice:visible pointer-coarse:visible [@media(hover:none)]:visible">
             <SharedTooltipTrigger
               render={
                 <Button
