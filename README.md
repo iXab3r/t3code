@@ -13,6 +13,9 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Edit while dictating.** Click the recording waveform to type, paste images,
+  or add files in the chat editor. The waveform floats above the draft and returns
+  when you leave the editor empty.
 - **Unread completion badges persist.** Background thread completions stay marked
   until you view the corresponding threads, so finishing work is easier to find.
 - **Update T3 without updating providers.** The update dialog remembers whether to

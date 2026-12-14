@@ -111,6 +111,7 @@ import {
   extendReplacementRangeForTrailingSpace,
   replaceTextRange,
 } from "../../composer-logic";
+import { snapComposerInsertion } from "../../composer-editor-mentions";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
@@ -2300,6 +2301,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       const snapshot = readComposerSnapshot();
       return {
         text: snapshot.value,
+        ...(isLiteralPendingAnswer ? {} : { snapInsertion: snapComposerInsertion }),
         selection: composerEditorRef.current?.readSelectionRange() ?? {
           start: snapshot.expandedCursor,
           end: snapshot.expandedCursor,
@@ -2310,11 +2312,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       const snapshot = readComposerSnapshot();
       const applied = applyPromptReplacement(0, snapshot.value.length, text, {
         expectedText: snapshot.value,
+        expandedCursorAfterReplace: selection.start,
         focusEditorAfterReplace: false,
       });
       if (!applied) return;
       const cursor = collapseExpandedComposerCursor(text, selection.start, isLiteralPendingAnswer);
-      setComposerCursor(cursor);
       if (!hiddenThreadRef.current) {
         window.requestAnimationFrame(() => {
           if (!hiddenThreadRef.current) composerEditorRef.current?.focusAt(cursor);
@@ -2393,24 +2395,31 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const dictationShortcutLabel = useDictationShortcut({
     keybindings,
     speech: speechInput,
+    editorMenuOpen: composerMenuOpen,
     disabled: dictationDisabled,
     terminalOpen,
     modelPickerOpen: isComposerModelPickerOpen,
     // The chord is heard on the main window, so a pop-out's composer takes it only with focus.
     ...(backgroundThread || view !== window ? { targetRef: composerFormRef } : {}),
   });
-  // The level row stands in for an empty draft from the first sound until the transcript lands, so
-  // stopping never flashes the placeholder. A draft that already had text stays readable, and its
-  // level floats above the composer instead.
+  // The mic keeps focus in the editor. Only a new interaction during this take lifts the meter.
+  const [editingTake, setEditingTake] = useState<number | null>(null);
+  const recording = speechInput.state.phase === "recording";
+  const revealDictationEditor = () => {
+    if (recording) setEditingTake(speechInput.recordingStartedAt);
+  };
+  const editorFrozen =
+    speechInput.state.phase === "transcribing" || speechInput.state.phase === "post-processing";
+  const editorText = activePendingProgress ? activePendingProgress.customAnswer : prompt;
+  const showDraft =
+    (editingTake !== null && editingTake === speechInput.recordingStartedAt) ||
+    editorText.length > 0 ||
+    composerImages.length + composerFiles.length + allPreparingComposerImages.length > 0;
+  const showLevel = recording || speechInput.state.phase === "transcribing";
   const dictationCoversDraft =
-    !speechInput.draftHadText &&
-    (speechInput.state.phase === "recording" ||
-      speechInput.state.phase === "transcribing" ||
-      speechInput.state.phase === "post-processing");
+    !showDraft && (showLevel || speechInput.state.phase === "post-processing");
   const dictationOwnerKey = questionAttachmentTarget ?? composerDraftTargetKey;
-  const dictationLevelFloats =
-    speechInput.draftHadText &&
-    (speechInput.state.phase === "recording" || speechInput.state.phase === "transcribing");
+  const dictationLevelFloats = showDraft && showLevel;
   // The stack holds this form and the cards a parent renders above it, so the meter clears them all.
   const [dictationPillHost, setDictationPillHost] = useState<HTMLElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the composer stack a parent renders, in the DOM
@@ -2426,7 +2435,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <div
       data-chat-composer-dictation-pill="true"
       className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center",
+        "pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center motion-safe:transition-transform motion-safe:duration-150 motion-safe:starting:translate-y-12",
         // Both sit centered above the composer, so the pill moves above the button.
         props.scrollToEndShown ? "mb-12" : "mb-2",
       )}
@@ -3340,7 +3349,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !isChoiceOnlyPendingQuestion &&
     (pendingUserInputs.length === 0 || Boolean(activePendingProgress?.activeQuestion)) &&
     !projectSelectionRequired &&
-    !speechInput.freezesEditor;
+    !editorFrozen;
 
   const readLiveComposerSelection = (): { start: number; end: number } => {
     const prompt = promptRef.current;
@@ -4387,7 +4396,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isLiteralPendingAnswer,
       pendingUserInputs.length,
       projectSelectionRequired,
-      speechInput.freezesEditor,
+      editorFrozen,
       voiceInputActive,
       applyPromptReplacementStable,
       isComposerModelPickerOpen,
@@ -4501,6 +4510,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           activeElement instanceof Element &&
           activeElement.closest('[data-testid="composer-editor"]')
         ) {
+          revealDictationEditor();
           onTypingGuardFocus();
         }
         if (composerControlsCollapsed && isInsideRestingComposerControlScope(activeElement)) {
@@ -4520,6 +4530,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           event.target instanceof Element &&
           event.target.closest('[data-testid="composer-editor"]')
         ) {
+          setEditingTake(null);
           pendingPromptHistoryRef.current = null;
           onTypingGuardBlur();
         }
@@ -4788,7 +4799,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   <div
                     data-chat-composer-dictation-level="true"
                     // Reaches past the editor's inset to the footer's, so the row lines up with attach and send.
-                    className="pointer-events-none absolute inset-y-0 -inset-x-1 z-10 flex items-center sm:-inset-x-2"
+                    className="pointer-events-none absolute inset-y-0 -inset-x-1 z-10 flex items-center sm:-inset-x-2 motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:starting:-translate-y-4 motion-safe:starting:opacity-0"
                   >
                     <ComposerDictationLevel
                       ownerKey={dictationOwnerKey}
@@ -4798,7 +4809,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 ) : null}
                 {/* The draft keeps its place and height under the level row; only its text hides.
                     Opacity, not visibility: a hidden editor hands a thread switch's focus to Attach. */}
-                <div className={cn(dictationCoversDraft && "opacity-0")}>
+                <div
+                  className={cn(dictationCoversDraft && "opacity-0")}
+                  onPointerDownCapture={revealDictationEditor}
+                  onBeforeInputCapture={revealDictationEditor}
+                >
                   <ComposerContextActionsContext value={composerContextActions}>
                     <ComposerPromptEditor
                       draftKey={composerDraftTargetKey}
@@ -4822,7 +4837,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       richTextEnabled={settings.composerRichTextEnabled}
                       literalText={isLiteralPendingAnswer}
                       isPathQueryActive={isPathQueryActiveStable}
-                      value={activePendingProgress ? activePendingProgress.customAnswer : prompt}
+                      value={editorText}
                       cursor={composerCursor}
                       contextRecords={composerContextRecords}
                       buildContextClipboardFragment={buildContextClipboardFragmentStable}
@@ -4890,7 +4905,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         projectSelectionRequired ||
                         isChoiceOnlyPendingQuestion ||
                         activePendingIsResponding ||
-                        speechInput.freezesEditor
+                        editorFrozen
                       }
                       workspaceUnavailable={isChoiceOnlyPendingQuestion}
                     />

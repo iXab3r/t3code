@@ -274,10 +274,6 @@ export function ComposerDictationLevel(props: {
   );
 }
 
-/**
- * The level meter for a draft that already had text when dictation began. It floats above the
- * composer, so the text stays readable while its transcript is on the way.
- */
 export function ComposerDictationLevelPill(props: { ownerKey: string; live: boolean }) {
   return (
     // The capsule is translucent; this backs it so the conversation under it does not show through.

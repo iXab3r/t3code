@@ -45,10 +45,7 @@ const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
 
 export const IDLE_VOICE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
 
-type DraftInput = {
-  readonly text: string;
-  readonly selection: { readonly start: number; readonly end: number };
-};
+type DraftInput = Omit<VoiceDraftSnapshot, "ownerKey">;
 
 /** What a recording needs from its editor, read once when it starts. */
 export type VoiceRecordingContext = {

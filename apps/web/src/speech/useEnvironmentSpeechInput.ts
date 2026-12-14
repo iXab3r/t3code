@@ -7,6 +7,7 @@ import {
   prewarmEnvironmentSpeech,
   selectEnvironmentSpeechModel,
   VoiceTranscriptionError,
+  type VoiceDraftSnapshot,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
@@ -85,10 +86,7 @@ function probeSpeechStatus(prepared: PreparedConnection, refresh = false) {
 // A mic press that granted the local destination is dropped if recording cannot start this soon.
 const GRANT_RESUME_WINDOW_MS = 5_000;
 
-type DraftInput = {
-  readonly text: string;
-  readonly selection: { readonly start: number; readonly end: number };
-};
+type DraftInput = Omit<VoiceDraftSnapshot, "ownerKey">;
 
 export type VoiceInputPersistentDraft = {
   readonly readStoredText: () => string | null;
