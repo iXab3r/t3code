@@ -2,7 +2,7 @@ import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { msg, useGT, useMessages } from "gt-react";
 import { MicIcon, XIcon } from "lucide-react";
-import { useEffect, useEffectEvent, type PointerEvent } from "react";
+import { useEffect, useEffectEvent, type PointerEvent, type ReactNode } from "react";
 
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
 import { VoiceLevelLine } from "./VoiceLevelLine";
@@ -166,37 +166,57 @@ function ComposerSpeechButton(props: SpeechControlsProps) {
   );
 }
 
+export function RecordingControl({
+  children,
+  onDiscard,
+  discardShortcut,
+}: {
+  children: ReactNode;
+  onDiscard: (() => void) | null;
+  discardShortcut?: string;
+}) {
+  const gt = useGT();
+  const discard = gt`Discard recording`;
+  return (
+    <div className="group/voice relative flex shrink-0 items-center self-stretch">
+      {children}
+      {onDiscard ? (
+        <div className="invisible absolute inset-x-0 top-full z-30 mt-2 flex -translate-y-1/2 justify-center group-hover/voice:visible group-focus-within/voice:visible pointer-coarse:visible [@media(hover:none)]:visible">
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs-pill"
+                variant="outline"
+                aria-label={discard}
+                onPointerDown={keepFocus}
+                onClick={onDiscard}
+              />
+            }
+            label={discardShortcut ? `${discard} (${discardShortcut})` : discard}
+            side="left"
+          >
+            <XIcon />
+          </SharedTooltipTrigger>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Every dictation state for one editor: the mic, its error, and Skip while a transcript is cleaned up. */
 export function ComposerSpeechControls(
   props: SpeechControlsProps & { onCancel(): void; onSkipPostProcessing(): void },
 ) {
   const gt = useGT();
   if (props.floatingStatus) {
-    const discard = gt`Discard recording`;
     return (
-      <div className="group/voice relative flex shrink-0 items-center self-stretch">
+      <RecordingControl
+        onDiscard={props.state.phase === "recording" ? props.onCancel : null}
+        discardShortcut="Esc"
+      >
         <ComposerSpeechButton {...props} />
-        {props.state.phase === "recording" ? (
-          <div className="invisible absolute inset-x-0 top-full z-30 mt-2 flex -translate-y-1/2 justify-center group-hover/voice:visible group-focus-within/voice:visible pointer-coarse:visible [@media(hover:none)]:visible">
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-xs-pill"
-                  variant="outline"
-                  aria-label={discard}
-                  onPointerDown={keepFocus}
-                  onClick={props.onCancel}
-                />
-              }
-              label={`${discard} (Esc)`}
-              side="left"
-            >
-              <XIcon />
-            </SharedTooltipTrigger>
-          </div>
-        ) : null}
-      </div>
+      </RecordingControl>
     );
   }
   if (props.state.phase === "error") {

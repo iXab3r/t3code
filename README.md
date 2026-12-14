@@ -25,7 +25,8 @@ fx, and ACP providers.
 - **Edit while dictating.** Click the recording waveform to type, paste images,
   or add files in the chat editor. The waveform floats above the draft and returns
   when you leave the editor empty. Hover over Stop and click the × below it
-  to discard the recording and keep your edits. Escape also cancels recording.
+  to discard the recording and keep your edits. The same × is available on the
+  top bar after switching threads. Escape also cancels recording in the editor.
 - **Unread completion badges persist.** Background thread completions stay marked
   until you view the corresponding threads, so finishing work is easier to find.
 - **Update T3 without updating providers.** The update dialog remembers whether to
