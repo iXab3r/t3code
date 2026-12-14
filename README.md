@@ -13,13 +13,20 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Organize a thread from the sidebar.** Hover over Add to group, Move to group,
+  or Move to project to see destinations. Click the label for the full dialog.
+  Choosing a group applies it immediately. Choosing a project opens the move
+  confirmation with that project selected.
+- **Jump through desktop history.** Right-click Back or Forward in the sidebar
+  and choose a thread or page. The closest stop appears first.
 - **Filter threads by computer.** Use the monitor beside the project folder in
   Search to narrow the sidebar and search results to one connected computer.
   Choose All environments to show every computer again.
 - **Edit while dictating.** Click the recording waveform to type, paste images,
   or add files in the chat editor. The waveform floats above the draft and returns
   when you leave the editor empty. Hover over Stop and click the × below it
-  to discard the recording and keep your edits. Escape also cancels recording.
+  to discard the recording and keep your edits. The same × is available on the
+  top bar after switching threads. Escape also cancels recording in the editor.
 - **Unread completion badges persist.** Background thread completions stay marked
   until you view the corresponding threads, so finishing work is easier to find.
 - **Update T3 without updating providers.** The update dialog remembers whether to

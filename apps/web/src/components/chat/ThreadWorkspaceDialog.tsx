@@ -14,6 +14,7 @@ import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import {
   closeThreadWorkspaceDialog,
+  isThreadWorkspaceDestination,
   openThreadWorkspaceDialog,
   threadWorkspaceDialogAtom,
   type ThreadWorkspaceDialogRequest,
@@ -113,10 +114,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
   const query = foldSearchText(search.trim());
   const projects = useProjects().filter(
     (project) =>
-      project.environmentId === thread.environmentId &&
-      !project.archivedAt &&
-      !project.isScratch &&
-      (project.id !== shell?.projectId || shell.worktreePath !== null) &&
+      isThreadWorkspaceDestination(project, thread.environmentId, shell) &&
       (query === "" ||
         foldSearchText(project.title).includes(query) ||
         foldSearchText(project.workspaceRoot).includes(query)),

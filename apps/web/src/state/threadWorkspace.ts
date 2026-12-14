@@ -1,5 +1,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import type {
   EnvironmentId,
@@ -32,7 +35,7 @@ export interface ThreadWorkspaceDialogRequest {
   readonly id: number;
   readonly thread: ScopedThreadRef;
   readonly mode: "project" | "scratch";
-  /** Preselected destination, set when the thread was dropped on a project folder. */
+  /** Preselected by the project submenu or a drop on a project folder. */
   readonly projectId?: ProjectId;
 }
 
@@ -85,6 +88,19 @@ export function closeThreadWorkspaceDialog(request: ThreadWorkspaceDialogRequest
 
 export function readCanMoveThreadWorkspace(environmentId: EnvironmentId) {
   return appAtomRegistry.get(canMoveThreadWorkspaceAtom(environmentId));
+}
+
+export function isThreadWorkspaceDestination(
+  project: EnvironmentProject,
+  environmentId: EnvironmentId,
+  thread: Pick<EnvironmentThreadShell, "projectId" | "worktreePath"> | null,
+) {
+  return (
+    project.environmentId === environmentId &&
+    !project.archivedAt &&
+    !project.isScratch &&
+    (project.id !== thread?.projectId || thread.worktreePath !== null)
+  );
 }
 
 /** The limits "Move to project" in the thread menu and a drop on a project folder share. */

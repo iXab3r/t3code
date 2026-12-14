@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
@@ -419,18 +419,14 @@ it.each([true])(
   },
 );
 
-it.each([["a stored thread draft keeps recording into it", true, false]])(
-  "when the editor switches owner mid-recording, %s",
-  async (_name, persistent, onDevice) => {
+it.each(["stop", "discard"])(
+  "can %s the original thread's recording after switching threads",
+  async (action) => {
     setup({ destination: "env-a" });
-    if (onDevice) {
-      mocks.appleSpeech = true;
-      chooseAudioDestination({ kind: "device" });
-    }
     mocks.storedDraft = "Earlier text";
     const view = (ownerKey: string) => (
       <>
-        <Probe ownerKey={ownerKey} persistent={persistent} />
+        <Probe ownerKey={ownerKey} persistent />
         <GlobalVoiceInputIndicator />
       </>
     );
@@ -438,23 +434,24 @@ it.each([["a stored thread draft keeps recording into it", true, false]])(
     await act(() => mocks.voice.start());
     expect(mocks.voice.state.phase).toBe("recording");
     // The indicator stays away while the recording's own editor is on screen.
-    expect(page.getByRole("button", { name: "Stop voice input" }).query()).toBeNull();
+    const stop = page.getByRole("button", { name: "Stop voice input" });
+    expect(stop.query()).toBeNull();
 
     await screen.rerender(view("thread-b"));
     // One microphone: thread-b cannot start its own recording while thread-a's runs.
-    expect(mocks.voice.available).toBe(!persistent);
-    if (!persistent) {
-      await expect
-        .element(page.getByRole("button", { name: "Stop voice input" }))
-        .not.toBeInTheDocument();
+    expect(mocks.voice.available).toBe(false);
+    if (action === "discard") {
+      await userEvent.hover(stop);
+      await page.getByRole("button", { name: "Discard recording" }).click();
+      await expect.element(stop).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(mocks.voice.available).toBe(true));
       expect(mocks.transcribeCalls).toEqual([]);
       expect(mocks.storedDraft).toBe("Earlier text");
-      return;
+    } else {
+      await stop.click();
+      await vi.waitFor(() => expect(mocks.storedDraft).toBe("Earlier text dictated"));
+      expect(mocks.transcribeCalls).toEqual(["env-a"]);
     }
-    await page.getByRole("button", { name: "Stop voice input" }).click();
-
-    await vi.waitFor(() => expect(mocks.storedDraft).toBe("Earlier text dictated"));
-    expect(mocks.transcribeCalls).toEqual([onDevice ? "apple-speech" : "env-a"]);
     expect(mocks.committed).not.toHaveBeenCalled();
   },
 );
