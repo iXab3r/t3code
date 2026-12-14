@@ -1,5 +1,13 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import {
+  HistoryIcon,
+  MonitorCheckIcon,
+  MonitorIcon,
+  SearchIcon,
+  SquarePenIcon,
+  XIcon,
+} from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -12,12 +20,84 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } from "../ui/menu";
+import {
+  Menu,
+  MenuTrigger,
+  MenuPopup,
+  MenuItem,
+  MenuItemLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+  MenuSeparator,
+} from "../ui/menu";
+import { isLoopbackHostname } from "~/environments/primary/target";
 import { textDirection } from "~/textDirection";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
+interface EnvironmentScopeProps {
+  ids: readonly EnvironmentId[];
+  labels: ReadonlyMap<EnvironmentId, string>;
+  primaryId: EnvironmentId | null;
+  selectedId: EnvironmentId | null;
+  onChange: (id: EnvironmentId | null) => void;
+}
+
+function SidebarEnvironmentScopeMenu({
+  ids,
+  labels,
+  primaryId,
+  selectedId,
+  onChange,
+}: EnvironmentScopeProps) {
+  const gt = useGT();
+  if (ids.length < 2) return null;
+  const localId =
+    window.desktopBridge || isLoopbackHostname(window.location.hostname) ? primaryId : null;
+  const label = (id: EnvironmentId) =>
+    id === localId ? gt`This computer` : (labels.get(id) ?? id);
+  const remoteIds = ids
+    .filter((id) => id !== localId)
+    .sort((a, b) => label(a).localeCompare(label(b)));
+  const option = (id: EnvironmentId | null) => (
+    <MenuRadioItem key={id ?? ""} value={id} closeOnClick>
+      <span className="flex items-center gap-2">
+        <span className="flex-1 truncate" dir="auto">
+          {id === null ? gt`All environments` : label(id)}
+        </span>
+        <MenuRadioItemIndicator />
+      </span>
+    </MenuRadioItem>
+  );
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <SidebarHeaderIconButton
+            label={selectedId === null ? gt`Environments` : label(selectedId)}
+            isActive={selectedId !== null}
+          />
+        }
+      >
+        {selectedId === null ? <MonitorIcon /> : <MonitorCheckIcon />}
+      </MenuTrigger>
+      <MenuPopup align="end" className="min-w-48 max-w-72">
+        <MenuRadioGroup value={selectedId} onValueChange={onChange}>
+          {localId !== null && ids.includes(localId) ? option(localId) : null}
+          {option(null)}
+          <MenuSeparator />
+          <div className="max-h-[clamp(4rem,calc(var(--available-height)-5rem),17.5rem)] overflow-y-auto overscroll-contain">
+            {remoteIds.map(option)}
+          </div>
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
+  environmentScope: EnvironmentScopeProps;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -36,6 +116,7 @@ export interface SidebarThreadHeaderProps {
 
 export function SidebarThreadHeader({
   hasProjects,
+  environmentScope,
   projectScope,
   onNewThread,
   newThreadDisabled,
@@ -129,6 +210,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        <SidebarEnvironmentScopeMenu {...environmentScope} />
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
@@ -169,7 +251,7 @@ export function SidebarHeaderIconButton({
   children?: ReactNode;
 } & Omit<
   ComponentProps<typeof SidebarMenuButton>,
-  "children" | "className" | "tooltip" | "isActive" | "aria-label"
+  "children" | "className" | "tooltip" | "aria-label"
 >) {
   return (
     <SharedTooltipTrigger
