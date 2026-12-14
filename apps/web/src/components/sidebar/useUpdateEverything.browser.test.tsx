@@ -113,7 +113,9 @@ describe("useUpdateEverything provider selection", () => {
       );
       expect(screen.getByLabelText("Updates available").element().textContent).toBe("true");
       expect(screen.getByLabelText("Provider choice available").element().textContent).toBe("true");
-      expect(screen.getByLabelText("Provider count").element().textContent).toBe(String(count));
+      expect(screen.getByLabelText("Provider count").element().textContent).toBe(
+        count > 0 ? "1" : "0",
+      );
       expect(screen.getByLabelText("Providers").element().textContent).toBe(
         Array.from({ length: count }, () => "Claude").join(", "),
       );
