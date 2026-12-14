@@ -913,6 +913,20 @@ it.layer(layerTest)("ThreadSearch.searchThreadsWithOlderSettledRows", (it) => {
         unscoped.matches.map((match) => match.threadId),
         recent,
       );
+      // A newer user message need not contain the query. Sorting after the limit would lose this thread.
+      yield* projections.apply(
+        message(recent, "follow-up", "user", "Check the nest", { minute: 5 }),
+      );
+      const byUse = yield* search.search({ query: "plover", sortBy: "recent" });
+      assert.lengthOf(byUse.matches, 50);
+      assert.equal(byUse.matches[0]?.threadId, recent);
+      for (const sortBy of ["title", "project"] as const) {
+        const sorted = yield* search.search({ query: "plover", sortBy, limit: 1 });
+        assert.deepEqual(
+          sorted.matches.map((match) => match.threadId),
+          [recent],
+        );
+      }
       assert.deepEqual(
         (yield* searchMessages([project])).matches.map((match) => match.threadId),
         [recent],

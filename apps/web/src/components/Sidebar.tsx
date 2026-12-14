@@ -58,7 +58,11 @@ import {
   threadSearchSubject,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
-import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
+import {
+  foldSearchQuery,
+  orderThreadSearchMatches,
+  rankMessageMatches,
+} from "@t3tools/shared/paletteSearch";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
   threadRuntimeCanArchive,
@@ -72,6 +76,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
+  ThreadSearchSort,
   type ContextMenuSource,
   type ScopedThreadRef,
   type ThreadGroup,
@@ -1107,6 +1112,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [searchSort, setSearchSort] = useLocalStorage(
+    "t3code:thread-search-sort:v1",
+    "relevance",
+    ThreadSearchSort,
+  );
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
@@ -1305,6 +1315,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       : undefined;
   const threadSearch = useThreadSearch(searchEnvironmentIds, threadSearchQuery, {
+    ...(searchSort === "relevance" ? {} : { sortBy: searchSort }),
     ...(scopedProjectGroups.length === 0
       ? {}
       : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
@@ -1546,6 +1557,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     { locked: searchHighlightKey !== null || threadSearch.isSettled },
   );
   if (messageOrder !== shownMessageOrder) setShownMessageOrder(messageOrder);
+  const orderMatches = (matches: EnvironmentThreadShell[]) =>
+    orderThreadSearchMatches(matches, searchSort, (thread) => {
+      const subject = threadSearchSubject(
+        thread,
+        searchProjectTitleOf(thread),
+        searchEnvironmentLabelOf?.(thread),
+      );
+      if (searchSort !== "project" || !subject.projectTitle) return subject;
+      const displayName = projectDisplayNameByKey.get(
+        `${thread.environmentId}:${thread.projectId}`,
+      );
+      return displayName ? { ...subject, projectTitle: displayName } : subject;
+    });
   const { titleMatches: threadTitleResults, contentMatches: threadContentResults } =
     searchThreadList(searchCandidates, threadSearchQuery, new Set(messageOrder.keys), undefined, {
       projectTitleOf: searchProjectTitleOf,
@@ -1554,8 +1578,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : { environmentLabelOf: searchEnvironmentLabelOf }),
       // Keep the unvirtualized sidebar search list bounded when a query matches a large project name.
       titleLimit: 50,
+      orderBeforeLimit: orderMatches,
     });
-  const threadSearchResults = [...threadTitleResults, ...threadContentResults];
+  const threadSearchResults = orderMatches([...threadTitleResults, ...threadContentResults]);
   // Only rows listed for their messages show one, and open find on it.
   const threadSearchMatchByKey = new Map(
     threadContentResults.flatMap((thread) => {
@@ -3694,6 +3719,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               }
               searchInputRef={threadSearchInputRef}
               searchQuery={threadSearchQuery}
+              searchSort={searchSort}
+              onSearchSortChange={(sort) => {
+                setSearchSort(sort);
+                setScrollActiveSearchResult(true);
+                setSearchHighlightKey(null);
+              }}
               onSearchQueryChange={(value) => {
                 setThreadSearchQuery(value);
                 setScrollActiveSearchResult(true);

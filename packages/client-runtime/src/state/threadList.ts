@@ -432,6 +432,7 @@ export interface ThreadListSearchOptions<T> {
   readonly projectTitleOf?: (thread: T) => string | null | undefined;
   readonly environmentLabelOf?: (thread: T) => string | null | undefined;
   readonly titleLimit?: number;
+  readonly orderBeforeLimit?: (matches: T[]) => readonly T[];
 }
 
 /**
@@ -470,10 +471,11 @@ export function searchThreadList<
     ),
   ).map(({ item }) => item);
   // Apply any title cap before excluding title matches from contentMatches so overflow message hits stay reachable.
+  const limit = searchOptions?.titleLimit;
   const titleMatches =
-    searchOptions?.titleLimit === undefined
-      ? rankedTitles
-      : rankedTitles.slice(0, searchOptions.titleLimit);
+    limit !== undefined && rankedTitles.length > limit
+      ? (searchOptions?.orderBeforeLimit?.(rankedTitles) ?? rankedTitles).slice(0, limit)
+      : rankedTitles;
   const listed = new Set(titleMatches);
   // In the order the server ranked their messages, as the palette lists them.
   const threadByKey = new Map(

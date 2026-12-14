@@ -3,6 +3,7 @@ import {
   isListedThreadLineage,
   OrchestrationSearchThreadsInput,
   ProjectId,
+  ThreadSearchSort,
   type OrchestrationThreadSearchMatch,
   type OrchestrationV2SearchThreadsInput,
   type OrchestrationV2SearchThreadsResult,
@@ -122,6 +123,7 @@ export function filterSearchableThreads<
  * environments, which its own ranking matches, and whether to skip message search.
  */
 export const ThreadSearchScope = Schema.Struct({
+  sortBy: Schema.optionalKey(ThreadSearchSort),
   /** Per-environment project filter; environments absent from this map are skipped. */
   projectIdsByEnvironment: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Array(ProjectId)),
@@ -228,6 +230,7 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
         const result = get(
           options.getSearchAtom(environmentId, {
             query,
+            ...(scope.sortBy ? { sortBy: scope.sortBy } : {}),
             ...(envProjectIds === undefined ? {} : { projectIds: envProjectIds }),
             ...(before === null
               ? {}
@@ -374,6 +377,7 @@ function buildThreadSearchSubject(
   return {
     id: thread.id,
     title: thread.title,
+    createdAt: thread.createdAt,
     branch: thread.branch,
     projectTitle: projectTitle ?? null,
     environmentLabel: environmentLabel ?? null,

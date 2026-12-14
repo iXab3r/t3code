@@ -58,6 +58,7 @@ import { ThreadToolOverrides } from "./agentTools.ts";
 import {
   OrchestrationSearchThreadsInput,
   OrchestrationSearchThreadsResult,
+  ThreadSearchSort,
 } from "./threadSearch.ts";
 import {
   OrchestrationGetFullThreadDiffInput,
@@ -4616,6 +4617,8 @@ export type OrchestrationV2GetWorktreeThreadIdsInput =
  */
 export const OrchestrationV2SearchThreadsInput = Schema.Struct({
   ...OrchestrationSearchThreadsInput.fields,
+  /** Apply before limiting message hits and older settled rows. Omitted for relevance. */
+  sortBy: Schema.optionalKey(ThreadSearchSort),
   olderSettledBefore: Schema.optionalKey(IsoDateTime),
   projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
   /** The client's name for this environment, which its own ranking also matches. */

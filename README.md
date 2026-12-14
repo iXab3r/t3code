@@ -13,6 +13,10 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Sort sidebar search results.** Use the sort button beside search history
+  to order matches by relevance (the default), recent use, creation date,
+  thread name, or project name. Recent use counts opening a thread or sending
+  a message. The app remembers your choice on this device.
 - **Organize a thread from the sidebar.** Hover over Add to group, Move to group,
   or Move to project to see destinations. Click the label for the full dialog.
   Choosing a group applies it immediately. Choosing a project opens the move

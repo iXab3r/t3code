@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ThreadShellSnapshot,
   ProjectId,
   ThreadId,
+  ThreadSearchSort,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
@@ -29,6 +30,7 @@ import {
   PHRASE_WORD_ACCENTS,
   messageSearchTokens,
   foldSearchQuery,
+  orderThreadSearchMatches,
   rankMessageMatches,
   rankSearchItems,
   messageMatcher,
@@ -112,6 +114,8 @@ const SearchRow = Schema.Struct({
 
 const ThreadOpensRow = Schema.Struct({
   threadId: ThreadId,
+  title: Schema.optionalKey(Schema.String),
+  projectTitle: Schema.optionalKey(Schema.NullOr(Schema.String)),
   opens: Schema.NullOr(Schema.String),
   createdAt: IsoDateTime,
   latestUserMessageAt: Schema.NullOr(IsoDateTime),
@@ -522,7 +526,7 @@ export class ThreadSearch extends Context.Service<
     /** Message text matches, for clients that rank their own thread list. */
     readonly search: (
       input: OrchestrationSearchThreadsInput &
-        Pick<OrchestrationV2SearchThreadsInput, "projectIds">,
+        Pick<OrchestrationV2SearchThreadsInput, "projectIds" | "sortBy">,
     ) => Effect.Effect<OrchestrationSearchThreadsResult, ThreadSearchError>;
     /**
      * Title, branch, pull request, and project matches ranked as the command
@@ -538,6 +542,7 @@ export class ThreadSearch extends Context.Service<
      */
     readonly searchOlderSettled: (input: {
       readonly query: string;
+      readonly sortBy?: ThreadSearchSort | undefined;
       readonly before: string;
       readonly projectIds?: ReadonlyArray<ProjectId> | undefined;
       /** The caller's name for this environment, which its palette also matches. */
@@ -589,11 +594,13 @@ export const make = Effect.gen(function* () {
   });
 
   const threadOpens = SqlSchema.findAll({
-    Request: Schema.Struct({ threadIds: TokenList }),
+    Request: Schema.Struct({ threadIds: TokenList, sortBy: Schema.optional(ThreadSearchSort) }),
     Result: ThreadOpensRow,
-    execute: ({ threadIds }) => sql`
+    execute: ({ threadIds, sortBy }) => sql`
       SELECT
         threads.thread_id AS "threadId",
+        ${sortBy === "title" ? sql`json_extract(threads.payload_json, '$.title') AS title,` : sql``}
+        ${sortBy === "project" ? sql`(SELECT title FROM projection_projects WHERE project_id = threads.project_id) AS "projectTitle",` : sql``}
         json_extract(threads.payload_json, '$.opens') AS opens,
         json_extract(threads.payload_json, '$.createdAt') AS "createdAt",
         ${latestUserMessageAt(sql)} AS "latestUserMessageAt",
@@ -702,6 +709,7 @@ export const make = Effect.gen(function* () {
   const searchMessages = Effect.fn("ThreadSearch.search")(function* (
     input: OrchestrationSearchThreadsInput & {
       readonly projectIds: ReadonlyArray<ProjectId> | null;
+      readonly sortBy?: ThreadSearchSort;
       /** Threads the caller already lists, which must not use up the limit. */
       readonly excludedThreadIds?: ReadonlySet<ThreadId>;
       /** Off for an agent's search, which has no use for the user's picks. */
@@ -764,14 +772,19 @@ export const make = Effect.gen(function* () {
     // Ranked as clients rank them, with picks and use, before the limit cuts:
     // a thread picked for this query must come back even when it only
     // matches in a few old messages.
-    const opens = best.size === 0 ? [] : yield* read(threadOpens({ threadIds: [...best.keys()] }));
+    const opens =
+      best.size === 0
+        ? []
+        : yield* read(threadOpens({ threadIds: [...best.keys()], sortBy: input.sortBy }));
     const subjectById = new Map(
       opens.map((row): [ThreadId, ThreadSearchSubject] => {
         const decodedOpens = Option.getOrNull(decodeThreadOpens(row.opens));
         return [
           row.threadId,
           {
-            title: "",
+            title: row.title ?? "",
+            projectTitle: row.projectTitle ?? null,
+            createdAt: row.createdAt,
             activityAt: Date.parse(row.latestUserMessageAt ?? row.createdAt),
             opens: decodedOpens,
             untouchedAutomated: isUntouchedAutomated(
@@ -799,8 +812,11 @@ export const make = Effect.gen(function* () {
       now,
       { picks: input.picks ?? true },
     );
+    const ordered = orderThreadSearchMatches(ranked, input.sortBy, (hit) =>
+      subjectById.get(hit.row.threadId)!,
+    );
     return {
-      matches: ranked.slice(0, limit).map(({ row, text, quality, offset }) => ({
+      matches: ordered.slice(0, limit).map(({ row, text, quality, offset }) => ({
         hits: hitCount(row.threadId),
         threadId: row.threadId,
         messageId: row.messageId,
@@ -830,6 +846,7 @@ export const make = Effect.gen(function* () {
     readonly normalizedQuery: string;
     readonly now: number;
     readonly picks: boolean;
+    readonly sortBy?: ThreadSearchSort | undefined;
   }) {
     // Filter matches first so latestUserMessageAt only scans matched threads, not all history.
     const matched = rankSearchItems(input.candidates, (row, options) =>
@@ -843,16 +860,17 @@ export const make = Effect.gen(function* () {
       latestUserMessagesByThread({ threadIds: matched.map(({ item }) => input.idOf(item)) }),
     );
     const latestById = new Map(latestRows.map((row) => [row.threadId, row] as const));
-    return rankSearchItems(
+    const subjectOf = (row: Row) =>
+      input.subjectOf(row, latestById.get(input.idOf(row)) ?? emptyLatest);
+    const ranked = rankSearchItems(
       matched.map(({ item }) => item),
       (row, options) =>
-        scoreThreadSearch(
-          input.normalizedQuery,
-          input.subjectOf(row, latestById.get(input.idOf(row)) ?? emptyLatest),
-          input.now,
-          { ...options, picks: input.picks },
-        ),
+        scoreThreadSearch(input.normalizedQuery, subjectOf(row), input.now, {
+          ...options,
+          picks: input.picks,
+        }),
     );
+    return orderThreadSearchMatches(ranked, input.sortBy, ({ item }) => subjectOf(item));
   });
 
   const searchThreads: ThreadSearch["Service"]["searchThreads"] = Effect.fn(
@@ -929,7 +947,7 @@ export const make = Effect.gen(function* () {
 
   const searchOlderSettled: ThreadSearch["Service"]["searchOlderSettled"] = Effect.fn(
     "ThreadSearch.searchOlderSettled",
-  )(function* ({ query, before, projectIds, environmentLabel, messageThreadIds }) {
+  )(function* ({ query, before, projectIds, environmentLabel, messageThreadIds, sortBy }) {
     const normalizedQuery = foldSearchQuery(query);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const candidates = yield* read(
@@ -937,12 +955,14 @@ export const make = Effect.gen(function* () {
     );
     const ranked = yield* rankTitles({
       candidates,
+      sortBy,
       idOf: (row) => row.id,
       subjectOf: (row, latest) => {
         const opens = Option.getOrNull(decodeThreadOpens(row.opens));
         return {
           id: row.id,
           title: row.title,
+          createdAt: row.createdAt,
           branch: row.branch,
           projectTitle: row.projectTitle,
           environmentLabel: environmentLabel ?? null,
@@ -1019,6 +1039,7 @@ export const searchThreadsWithOlderSettledRows = Effect.fn(
   // Ranked before the rows' transaction, so scoring never holds the shared reader.
   const threadIds = yield* input.searchOlderSettled({
     query: request.query,
+    sortBy: request.sortBy,
     before: olderSettledBefore,
     projectIds: request.projectIds,
     environmentLabel,

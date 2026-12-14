@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { ThreadSearchSort, type EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import {
+  ArrowDownWideNarrowIcon,
   HistoryIcon,
   MonitorCheckIcon,
   MonitorIcon,
@@ -24,6 +25,8 @@ import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   Menu,
+  MenuGroup,
+  MenuGroupLabel,
   MenuTrigger,
   MenuPopup,
   MenuItem,
@@ -107,6 +110,8 @@ export interface SidebarThreadHeaderProps {
   showNewThreadInProjectHint: boolean;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
+  searchSort: ThreadSearchSort;
+  onSearchSortChange: (sort: ThreadSearchSort) => void;
   onSearchQueryChange: (value: string) => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
@@ -126,6 +131,8 @@ export function SidebarThreadHeader({
   showNewThreadInProjectHint,
   searchInputRef,
   searchQuery,
+  searchSort,
+  onSearchSortChange,
   onSearchQueryChange,
   onSearchKeyDown,
   isSearching,
@@ -135,6 +142,13 @@ export function SidebarThreadHeader({
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const history = useSearchQueryHistoryStore();
+  const sortLabels = {
+    relevance: gt`Relevance`,
+    recent: gt`Recently used`,
+    created: gt`Date created`,
+    title: gt`Thread name`,
+    project: gt`Project name`,
+  } satisfies Record<ThreadSearchSort, string>;
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
@@ -167,48 +181,83 @@ export function SidebarThreadHeader({
           }
           className="min-w-0 flex-1"
         />
-        {history.queries.length > 0 ? (
+        <div className="flex shrink-0 items-center gap-0.5">
           <Menu>
             <MenuTrigger
               render={
-                <Button size="icon-micro" variant="ghost-muted" aria-label={gt`Recent searches`} />
+                <Button
+                  size="icon-micro"
+                  variant={searchSort === "relevance" ? "ghost-muted" : "secondary"}
+                  aria-label={gt`Sort search results`}
+                  title={gt`Sort by: ${{ order: sortLabels[searchSort] }}`}
+                />
               }
             >
-              <HistoryIcon className="size-3" />
+              <ArrowDownWideNarrowIcon />
             </MenuTrigger>
-            <MenuPopup align="end" finalFocus={searchInputRef}>
-              {history.queries.map((query) => (
-                <MenuItem key={query} onClick={() => onSearchQueryChange(query)}>
-                  <MenuItemLabel dir={textDirection(query)}>{query}</MenuItemLabel>
-                </MenuItem>
-              ))}
-              <MenuSeparator />
-              <MenuItem
-                onClick={() => {
-                  onSearchQueryChange("");
-                  history.clear();
-                }}
-              >
-                <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
-              </MenuItem>
+            <MenuPopup align="end" finalFocus={searchInputRef} className="min-w-44">
+              <MenuGroup>
+                <MenuGroupLabel>{gt`Sort by`}</MenuGroupLabel>
+                <MenuRadioGroup value={searchSort} onValueChange={onSearchSortChange}>
+                  {ThreadSearchSort.literals.map((value) => (
+                    <MenuRadioItem key={value} value={value} closeOnClick>
+                      <span className="flex items-center justify-between gap-3">
+                        <MenuItemLabel>{sortLabels[value]}</MenuItemLabel>
+                        <MenuRadioItemIndicator />
+                      </span>
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuGroup>
             </MenuPopup>
           </Menu>
-        ) : null}
-        {isSearching ? (
-          <Button
-            type="button"
-            size="icon-micro"
-            variant="ghost-muted"
-            className="shrink-0"
-            aria-label={gt`Clear thread search`}
-            onClick={() => {
-              onClearSearch();
-              searchInputRef.current?.focus();
-            }}
-          >
-            <XIcon className="size-3" />
-          </Button>
-        ) : null}
+          {history.queries.length > 0 ? (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    size="icon-micro"
+                    variant="ghost-muted"
+                    aria-label={gt`Recent searches`}
+                  />
+                }
+              >
+                <HistoryIcon className="size-3" />
+              </MenuTrigger>
+              <MenuPopup align="end" finalFocus={searchInputRef}>
+                {history.queries.map((query) => (
+                  <MenuItem key={query} onClick={() => onSearchQueryChange(query)}>
+                    <MenuItemLabel dir={textDirection(query)}>{query}</MenuItemLabel>
+                  </MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuItem
+                  onClick={() => {
+                    onSearchQueryChange("");
+                    history.clear();
+                  }}
+                >
+                  <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          ) : null}
+          {isSearching ? (
+            <Button
+              type="button"
+              size="icon-micro"
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={gt`Clear thread search`}
+              onClick={() => {
+                onClearSearch();
+                searchInputRef.current?.focus();
+              }}
+            >
+              <XIcon className="size-3" />
+            </Button>
+          ) : null}
+        </div>
       </div>
       <div className="flex shrink-0 items-center">
         <SidebarEnvironmentScopeMenu {...environmentScope} />

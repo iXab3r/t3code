@@ -110,6 +110,7 @@ it("asks environments that omit older settled threads for their rows, with the c
   const projectA = ProjectId.make("project-a");
   const projectB = ProjectId.make("project-b");
   const scope = {
+    sortBy: "recent" as const,
     projectIdsByEnvironment: { [envA]: [projectA], [envB]: [projectB] },
     environmentLabels: { [envA]: "Laptop" },
   };
@@ -125,6 +126,7 @@ it("asks environments that omit older settled threads for their rows, with the c
       envA,
       {
         query: "ui",
+        sortBy: "recent",
         olderSettledBefore: "2026-10-01T00:00:00.000Z",
         projectIds: [projectA],
         environmentLabel: "Laptop",
@@ -138,7 +140,7 @@ it("asks environments that omit older settled threads for their rows, with the c
   inputs.length = 0;
   // Message hits stay in the caller's projects without an older settled cut too.
   registry.get(search.results(makeThreadSearchKey([envB], "needle", scope)));
-  expect(inputs).toEqual([[envB, { query: "needle", projectIds: [projectB] }]]);
+  expect(inputs).toEqual([[envB, { query: "needle", sortBy: "recent", projectIds: [projectB] }]]);
 
   registry.dispose();
 });

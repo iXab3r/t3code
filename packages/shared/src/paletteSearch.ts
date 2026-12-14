@@ -1,6 +1,6 @@
 /** Shared ranking keeps command palettes and MCP thread search consistent across surfaces. */
 
-import type { OrchestrationV2ThreadOpens } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadOpens, ThreadSearchSort } from "@t3tools/contracts";
 
 import { WORKTREE_BRANCH_PREFIX } from "./git.ts";
 
@@ -1304,6 +1304,7 @@ export function recordThreadOpen(
 }
 
 export interface ThreadSearchSubject {
+  readonly createdAt?: string;
   /** Matched only by the whole query, like references. */
   readonly id?: string;
   readonly title: string;
@@ -1768,6 +1769,41 @@ export function scoreThreadSearch(
 /** When the user last used a thread: their last message or their last open. */
 export function threadRecentUse(thread: ThreadSearchSubject): number {
   return Math.max(thread.activityAt ?? 0, thread.opens?.openedAt ?? 0);
+}
+
+/** Stable ties retain relevance. The server and sidebar must order hits before their respective limits. */
+export function orderThreadSearchMatches<T>(
+  ranked: readonly T[],
+  sortBy: ThreadSearchSort | undefined,
+  subjectOf: (match: T) => ThreadSearchSubject,
+): readonly T[] {
+  if (!sortBy || sortBy === "relevance" || ranked.length < 2) return ranked;
+  const byName =
+    sortBy === "title" || sortBy === "project"
+      ? new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+      : null;
+  return ranked
+    .map((item) => {
+      const subject = subjectOf(item);
+      return {
+        item,
+        name: sortBy === "project" ? subject.projectTitle : subject.title,
+        date:
+          sortBy === "created"
+            ? Date.parse(subject.createdAt ?? "") || 0
+            : threadRecentUse(subject),
+      };
+    })
+    .sort((a, b) => {
+      if (byName) {
+        if (a.name && !b.name) return -1;
+        if (b.name && !a.name) return 1;
+        const order = byName.compare(a.name ?? "", b.name ?? "");
+        if (order) return order;
+      }
+      return b.date - a.date;
+    })
+    .map(({ item }) => item);
 }
 
 /**

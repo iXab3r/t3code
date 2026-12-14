@@ -12,6 +12,15 @@ import {
 export const OrchestrationThreadSearchSource = Schema.Literals(["user", "assistant"]);
 export type OrchestrationThreadSearchSource = typeof OrchestrationThreadSearchSource.Type;
 
+export const ThreadSearchSort = Schema.Literals([
+  "relevance",
+  "recent",
+  "created",
+  "title",
+  "project",
+]);
+export type ThreadSearchSort = typeof ThreadSearchSort.Type;
+
 /** Longer queries are cut to this before they are sent. */
 export const THREAD_SEARCH_QUERY_MAX_LENGTH = 200;
 
