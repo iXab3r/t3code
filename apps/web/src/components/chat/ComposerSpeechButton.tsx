@@ -174,27 +174,28 @@ export function ComposerSpeechControls(
   if (props.floatingStatus) {
     const discard = gt`Discard recording`;
     return (
-      <div className="group/voice flex shrink-0 items-center gap-1 pointer-coarse:gap-3">
+      <div className="group/voice relative flex shrink-0">
+        <ComposerSpeechButton {...props} />
         {props.state.phase === "recording" ? (
-          <div className="pointer-events-none flex opacity-0 group-hover/voice:pointer-events-auto group-hover/voice:opacity-100 group-focus-within/voice:pointer-events-auto group-focus-within/voice:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+          <div className="invisible absolute inset-x-0 top-full z-30 flex justify-center sm:pt-1 group-hover/voice:visible group-focus-within/voice:visible pointer-coarse:visible [@media(hover:none)]:visible">
             <SharedTooltipTrigger
               render={
                 <Button
                   type="button"
-                  size="icon-sm"
-                  variant="ghost-destructive"
+                  size="icon-xs-pill"
+                  variant="outline"
                   aria-label={discard}
                   onPointerDown={keepFocus}
                   onClick={props.onCancel}
                 />
               }
               label={`${discard} (Esc)`}
+              side="left"
             >
               <XIcon />
             </SharedTooltipTrigger>
           </div>
         ) : null}
-        <ComposerSpeechButton {...props} />
       </div>
     );
   }
