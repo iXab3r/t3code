@@ -18,6 +18,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
+import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -86,9 +87,14 @@ function SidebarEnvironmentScopeMenu({
           {localId !== null && ids.includes(localId) ? option(localId) : null}
           {option(null)}
           <MenuSeparator />
-          <div className="max-h-[clamp(4rem,calc(var(--available-height)-5rem),17.5rem)] overflow-y-auto overscroll-contain">
+          <ScrollArea
+            className="h-auto max-h-[clamp(4rem,calc(var(--available-height)-5rem),17.5rem)]"
+            alwaysShowVerticalScrollbar
+            focusRing={false}
+            observeContent
+          >
             {remoteIds.map(option)}
-          </div>
+          </ScrollArea>
         </MenuRadioGroup>
       </MenuPopup>
     </Menu>

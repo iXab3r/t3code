@@ -26,6 +26,7 @@ function ScrollArea({
   scrollFadePadding = true,
   scrollbarGutter = false,
   hideScrollbars = false,
+  alwaysShowVerticalScrollbar = false,
   chainVerticalScroll = false,
   observeContent = false,
   radius = "inherit",
@@ -37,6 +38,7 @@ function ScrollArea({
   scrollFadePadding?: boolean;
   scrollbarGutter?: boolean;
   hideScrollbars?: boolean;
+  alwaysShowVerticalScrollbar?: boolean;
   chainVerticalScroll?: boolean;
   observeContent?: boolean;
   radius?: "inherit" | "none";
@@ -89,7 +91,10 @@ function ScrollArea({
       </ScrollAreaPrimitive.Viewport>
       {!hideScrollbars && (
         <>
-          <ScrollBar orientation="vertical" />
+          <ScrollBar
+            orientation="vertical"
+            className={alwaysShowVerticalScrollbar ? "opacity-100" : undefined}
+          />
           <ScrollBar orientation="horizontal" />
           <ScrollAreaPrimitive.Corner data-slot="scroll-area-corner" />
         </>
