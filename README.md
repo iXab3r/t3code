@@ -13,6 +13,8 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Jump through desktop history.** Right-click Back or Forward in the sidebar
+  and choose a thread or page. The closest stop appears first.
 - **Filter threads by computer.** Use the monitor beside the project folder in
   Search to narrow the sidebar and search results to one connected computer.
   Choose All environments to show every computer again.

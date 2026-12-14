@@ -1,6 +1,7 @@
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { GUEST_PAGE_PATH } from "../../guestPage";
+import { isElectron } from "../../env";
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
 import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../../threadRoutes";
 
@@ -45,7 +46,7 @@ let appModalEntryKeys: string[] = [];
 // in session storage because going Back past that entry and Forward again reloads the document.
 const DISMISSED_APP_MODAL_ENTRIES_KEY = "t3code:dismissed-app-modal-entries";
 
-function readDismissedAppModalEntryKeys(): string[] {
+export function readDismissedAppModalEntryKeys(): string[] {
   try {
     const keys: unknown = JSON.parse(
       sessionStorage.getItem(DISMISSED_APP_MODAL_ENTRIES_KEY) ?? "[]",
@@ -57,7 +58,7 @@ function readDismissedAppModalEntryKeys(): string[] {
 }
 
 function dismissAppModalEntries(keys: readonly string[]) {
-  const dismissed = [...readDismissedAppModalEntryKeys(), ...keys].slice(-50);
+  const dismissed = [...readDismissedAppModalEntryKeys(), ...keys].slice(isElectron ? -100 : -50);
   try {
     sessionStorage.setItem(DISMISSED_APP_MODAL_ENTRIES_KEY, JSON.stringify(dismissed));
   } catch {}
@@ -71,6 +72,10 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
     if (isAppModalPage(pathname)) {
       const key = router.state.location.state.__TSR_key;
       if (key) appModalEntryKeys.push(key);
+      // The desktop menu can see Chromium entry IDs but not the router's history state.
+      if (isElectron && window.navigation.currentEntry) {
+        appModalEntryKeys.push(window.navigation.currentEntry.id);
+      }
       return;
     }
     if (isShellLessPage(pathname)) return;

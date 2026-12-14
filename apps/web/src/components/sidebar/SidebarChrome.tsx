@@ -2,12 +2,14 @@ import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } fr
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
+import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../../contextMenuSource";
 import {
   navigateHistory,
   useCanNavigateHistory,
@@ -82,7 +84,10 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         <div className="flex shrink-0 items-center gap-1">
           <SidebarBrand onBackdrop={backdropVariant !== null} />
           {isElectron ? (
-            <div className="hidden items-center md:flex">
+            <div
+              className="hidden items-center [-webkit-app-region:no-drag] md:flex"
+              onContextMenu={(event) => event.preventDefault()}
+            >
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
             </div>
@@ -136,6 +141,7 @@ function HistoryNavigationButton({
 }) {
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const enabled = useCanNavigateHistory(direction);
+  const router = useRouter();
   const gt = useGT();
   const label = direction === "back" ? gt`Go back` : gt`Go forward`;
   const shortcutLabel = shortcutLabelForCommand(
@@ -154,6 +160,16 @@ function HistoryNavigationButton({
           )}
           disabled={!enabled}
           onClick={() => navigateHistory(direction)}
+          onKeyDown={openContextMenuFromKeyboard}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            const position = { x: event.clientX, y: event.clientY };
+            const source = contextMenuSourceOf(event);
+            void settlePromise(async () => {
+              const { showHistoryMenu } = await import("./historyMenu");
+              await showHistoryMenu(router, direction, position, source);
+            });
+          }}
           size="icon-sm"
           variant={onBackdrop ? "media-navigation" : "ghost"}
         />
