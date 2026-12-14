@@ -1,4 +1,5 @@
 import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
@@ -28,6 +29,7 @@ export type ThreadActionMenuId =
   | "hand-off"
   | "share-guest"
   | "move-workspace"
+  | `move-project:${string}`
   | "continue-elsewhere"
   | "copy"
   | "copy-path"
@@ -144,14 +146,12 @@ export interface ThreadActionMenuState {
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
 }
 
-/**
- * The sidebar row menu leaves out header-only actions such as Find and Auto-settle. Group choices
- * open the group dialog, which lists the groups itself.
- */
+/** The sidebar row menu leaves out header-only actions such as Find and Auto-settle. */
 export type SidebarThreadMenuState = Omit<
   ThreadActionMenuState,
-  "canFind" | "autoSettleEnabled" | "groups" | "supports"
+  "canFind" | "autoSettleEnabled" | "supports"
 > & {
+  readonly moveProjects?: ReadonlyArray<Pick<EnvironmentProject, "id" | "title" | "workspaceRoot">>;
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
@@ -199,6 +199,23 @@ export function isThreadTriageAction(action: string): boolean {
   );
 }
 
+function groupChoices(groups: readonly ThreadGroup[], disabled = false) {
+  return groups.map((group) => ({
+    id: `group:${group.id}` as const,
+    label: group.name,
+    ...(disabled ? { disabled } : {}),
+  }));
+}
+
+function projectChoices(projects: NonNullable<SidebarThreadMenuState["moveProjects"]>) {
+  const counts = new Map<string, number>();
+  for (const { title } of projects) counts.set(title, (counts.get(title) ?? 0) + 1);
+  return projects.map(({ id, title, workspaceRoot }) => ({
+    id: `move-project:${id}` as const,
+    label: counts.get(title) === 1 ? title : `${title} · ${workspaceRoot}`,
+  }));
+}
+
 /** Lists the groups to join. With none to join, the entry opens the dialog for a new group. */
 export function buildGroupMenuItems(
   state: {
@@ -224,11 +241,7 @@ export function buildGroupMenuItems(
           icon: "list-tree",
           ...lock,
           children: [
-            ...groups.map((group) => ({
-              id: `group:${group.id}` as const,
-              label: group.name,
-              ...lock,
-            })),
+            ...groupChoices(groups, state.disabled),
             { id: "group", label: resolve(msg("New group…")), separatorBefore: true, ...lock },
           ],
         },
@@ -416,6 +429,7 @@ export function buildSidebarThreadMenuItems(
           {
             id: "group" as const,
             label: state.grouped ? resolve(msg("Move to group…")) : resolve(msg("Add to group…")),
+            ...(state.groups?.length ? { children: groupChoices(state.groups) } : {}),
           },
           ...(state.grouped
             ? [{ id: "ungroup" as const, label: resolve(msg("Remove from group")) }]
@@ -428,6 +442,9 @@ export function buildSidebarThreadMenuItems(
             id: "move-workspace" as const,
             label: resolve(msg("Move to project…")),
             disabled: state.isRunning,
+            ...(!state.isRunning && state.moveProjects?.length
+              ? { children: projectChoices(state.moveProjects) }
+              : {}),
           },
         ]
       : []),

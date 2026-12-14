@@ -13,6 +13,10 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Organize a thread from the sidebar.** Hover over Add to group, Move to group,
+  or Move to project to see destinations. Click the label for the full dialog.
+  Choosing a group applies it immediately. Choosing a project opens the move
+  confirmation with that project selected.
 - **Jump through desktop history.** Right-click Back or Forward in the sidebar
   and choose a thread or page. The closest stop appears first.
 - **Filter threads by computer.** Use the monitor beside the project folder in

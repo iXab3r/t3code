@@ -279,6 +279,8 @@ export function showContextMenuFallback<T extends string>(
   items: readonly ContextMenuItem<T>[],
   position?: { x: number; y: number },
   source?: ContextMenuSource,
+  /** Clicking the label runs the parent action. Hover, the chevron and Right open its choices. */
+  actionableSubmenus: readonly NoInfer<T>[] = [],
 ): Promise<T | null> {
   dismissContextMenu();
   return new Promise<T | null>((resolve) => {
@@ -289,6 +291,7 @@ export function showContextMenuFallback<T extends string>(
     const previouslyFocusedElement = focusedElement instanceof HTMLElement ? focusedElement : null;
     const menuStack: HTMLDivElement[] = [];
     const submenuTriggerStack: Array<HTMLButtonElement | undefined> = [];
+    const openFromKeyboard = new WeakMap<HTMLButtonElement, () => void>();
     const safePolygonByLevel: Array<SubmenuSafePolygon | undefined> = [];
     let isDisposed = false;
     let canDismissFromPointer = false;
@@ -363,10 +366,13 @@ export function showContextMenuFallback<T extends string>(
         case "End":
           target = buttons.at(-1);
           break;
-        case "ArrowRight":
-          if (buttons[index]?.getAttribute("aria-haspopup") !== "menu") return;
-          buttons[index]?.click();
+        case "ArrowRight": {
+          const button = buttons[index];
+          const open = button && openFromKeyboard.get(button);
+          if (!open) return;
+          open();
           break;
+        }
         case " ":
         case "Enter":
           // Keyboard activation must not depend on the opening pointer gesture's frame.
@@ -440,6 +446,7 @@ export function showContextMenuFallback<T extends string>(
       preferredTop: number,
       level: number,
       parentTrigger?: HTMLButtonElement,
+      isChoiceList = false,
     ) => {
       closeMenusFromLevel(level);
 
@@ -461,6 +468,7 @@ export function showContextMenuFallback<T extends string>(
         "max-h-[calc(100vh-0.5rem)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1";
       inner.style.cssText =
         "max-height:calc(100vh - 0.5rem);min-width:0;max-width:24rem;overflow-x:hidden;overflow-y:auto;padding:0.25rem;";
+      if (isChoiceList) inner.style.maxHeight = "min(21.5rem, calc(100vh - 0.5rem))";
 
       for (const item of entries) {
         if (item.separatorBefore === true && inner.children.length > 0) {
@@ -539,6 +547,7 @@ export function showContextMenuFallback<T extends string>(
         const label = document.createElement("span");
         label.className = "min-w-0 flex-1 truncate";
         label.textContent = item.label;
+        if (isChoiceList) label.title = item.label;
         button.appendChild(label);
 
         if (item.detail) {
@@ -568,6 +577,8 @@ export function showContextMenuFallback<T extends string>(
         }
 
         if (!isDisabled) {
+          const actionable = hasChildren && actionableSubmenus.includes(item.id);
+          let hoverTimer: number | undefined;
           let isHovered = false;
           let isFocused = false;
           const updateHighlight = () => {
@@ -586,11 +597,12 @@ export function showContextMenuFallback<T extends string>(
                 : "var(--contrast-foreground)";
           };
           const openSubmenu = (focusFirstItem = false) => {
+            clearTimeout(hoverTimer);
             if (submenuTriggerStack[level + 1] !== button || !menuStack[level + 1]) {
               const rect = button.getBoundingClientRect();
               const nextLeft = rect.right + 4;
               const nextTop = rect.top;
-              openMenu(item.children!, nextLeft, nextTop, level + 1, button);
+              openMenu(item.children!, nextLeft, nextTop, level + 1, button, actionable);
               button.setAttribute("aria-expanded", "true");
             }
 
@@ -608,7 +620,12 @@ export function showContextMenuFallback<T extends string>(
             button.focus({ preventScroll: true });
             isHovered = true;
             updateHighlight();
-            if (hasChildren) {
+            if (actionable && submenuTriggerStack[level + 1] !== button) {
+              closeMenusFromLevel(level + 1);
+              hoverTimer = window.setTimeout(() => {
+                if (button.isConnected && isHovered && isFocused) openSubmenu();
+              }, 180);
+            } else if (hasChildren) {
               openSubmenu();
             } else {
               closeMenusFromLevel(level + 1);
@@ -630,6 +647,7 @@ export function showContextMenuFallback<T extends string>(
             activateHover();
           });
           button.addEventListener("mouseleave", (event) => {
+            clearTimeout(hoverTimer);
             isHovered = false;
             updateHighlight();
             const activeGuard = safePolygonByLevel[level];
@@ -699,18 +717,18 @@ export function showContextMenuFallback<T extends string>(
             updateHighlight();
           });
 
-          if (hasChildren) {
-            button.addEventListener("click", (event) => {
+          if (hasChildren) openFromKeyboard.set(button, () => openSubmenu(true));
+          button.addEventListener("click", (event) => {
+            stopSafePolygonFromLevel(level);
+            const onChevron =
+              actionable &&
+              event.target instanceof Element &&
+              event.target.closest("[data-context-menu-chevron]");
+            if (hasChildren && (!actionable || onChevron)) {
               event.preventDefault();
-              stopSafePolygonFromLevel(level);
               openSubmenu(true);
-            });
-          } else {
-            button.addEventListener("click", () => {
-              stopSafePolygonFromLevel(level);
-              if (canDismissFromPointer) cleanup(item.id);
-            });
-          }
+            } else if (canDismissFromPointer) cleanup(item.id);
+          });
         }
 
         inner.appendChild(button);
@@ -741,20 +759,22 @@ export function showContextMenuFallback<T extends string>(
       menuStack[level] = menu;
       submenuTriggerStack[level] = parentTrigger;
 
-      requestAnimationFrame(() => {
-        if (!parentTrigger) {
-          clampMenuPosition(menu, preferredLeft, preferredTop);
-          return;
-        }
-        // A fixed menu near the right edge shrinks to the space left; measure its real width.
-        menu.style.width = "max-content";
-        menu.style.maxWidth = "min(24rem, calc(100vw - 0.5rem))";
-        const { width } = menu.getBoundingClientRect();
-        const roomLeft = parentTrigger.getBoundingClientRect().left - 4;
-        const roomRight = window.innerWidth - preferredLeft;
-        const flipLeft = width > roomRight && roomLeft > roomRight;
-        clampMenuPosition(menu, flipLeft ? roomLeft - width : preferredLeft, preferredTop);
-      });
+      if (!parentTrigger) {
+        requestAnimationFrame(() => clampMenuPosition(menu, preferredLeft, preferredTop));
+        return;
+      }
+      // Keep opening left after a flip, or a narrower child can cover its grandparent
+      // and steal focus from the keyboard when it appears under the pointer.
+      menu.style.width = "max-content";
+      menu.style.maxWidth = "min(24rem, calc(100vw - 0.5rem))";
+      const { width } = menu.getBoundingClientRect();
+      const roomLeft = parentTrigger.getBoundingClientRect().left - 4;
+      const roomRight = window.innerWidth - preferredLeft;
+      const previous = submenuTriggerStack[level - 1];
+      const preferLeft = previous && resolveSubmenuSide(previous, menuStack[level - 1]!) === "left";
+      const flipLeft =
+        (preferLeft && width <= roomLeft) || (width > roomRight && roomLeft > roomRight);
+      clampMenuPosition(menu, flipLeft ? roomLeft - width : preferredLeft, preferredTop);
     };
 
     document.addEventListener("keydown", onKeyDown, true);

@@ -112,6 +112,7 @@ import {
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
+import { showContextMenuFallback } from "../contextMenuFallback";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
@@ -156,6 +157,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readProjects,
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
@@ -180,7 +182,11 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
-import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
+import {
+  canMoveThreadWorkspace,
+  isThreadWorkspaceDestination,
+  openThreadWorkspaceDialog,
+} from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import {
   buildThreadRouteParams,
@@ -3254,52 +3260,60 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
+        const canOperate = readEnvironmentScope(
+          threadRef.environmentId,
+          AuthOrchestrationOperateScope,
+        );
+        const groups = canOperate ? joinableGroups([thread]) : null;
+        const canMoveWorkspace = canMoveThreadWorkspace(thread);
+        const isRunning = !threadRuntimeCanArchive(thread.runtime);
+        const moveProjects =
+          canOperate && canMoveWorkspace && !isRunning
+            ? projects.filter((project) =>
+                isThreadWorkspaceDestination(project, thread.environmentId, thread),
+              )
+            : [];
+        const items = buildSidebarThreadMenuItems({
+          canOperate,
+          canTriage: threadTriagePermitted(threadRef.environmentId),
+          ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
+            ? { grouped: !!thread.group, groups: groups ?? [] }
+            : {}),
+          branch: thread.branch ?? null,
+          isPinned,
+          isSettled,
+          isSnoozed,
+          canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+          isRegeneratingTitle,
+          isRunning,
+          hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
+          canShareWithGuest: appAtomRegistry.get(canShareWithGuestAtom(threadRef.environmentId)),
+          canMoveWorkspace,
+          moveProjects,
+          canContinueElsewhere:
+            threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
+          canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+          canRename: !fromSearch,
+          // With Labs off, an open window still offers its way back.
+          canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+          isPoppedOut: wasPoppedOut,
+          ...(threadKey === routeThreadKey
+            ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
+            : {}),
+          supports: {
+            settlement: configLoaded,
+            snooze: configLoaded,
+            pinning: configLoaded,
+            titleRegeneration: configLoaded,
+          },
+          snoozePresets,
+          confirmsDelete: confirmThreadDelete,
+        });
+        // Electron's native submenu parents cannot also run an action on click.
         const clicked = await settlePromise(() =>
-          api.contextMenu.show(
-            buildSidebarThreadMenuItems({
-              canOperate: readEnvironmentScope(
-                threadRef.environmentId,
-                AuthOrchestrationOperateScope,
-              ),
-              canTriage: threadTriagePermitted(threadRef.environmentId),
-              ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
-                ? { grouped: !!thread.group }
-                : {}),
-              branch: thread.branch ?? null,
-              isPinned,
-              isSettled,
-              isSnoozed,
-              canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
-              isRegeneratingTitle,
-              isRunning: !threadRuntimeCanArchive(thread.runtime),
-              hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
-              canShareWithGuest: appAtomRegistry.get(
-                canShareWithGuestAtom(threadRef.environmentId),
-              ),
-              canMoveWorkspace: canMoveThreadWorkspace(thread),
-              canContinueElsewhere:
-                threadCanStartHandoff(thread.handoff) &&
-                readCanMoveThreads(threadRef.environmentId),
-              canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-              canRename: !fromSearch,
-              // With Labs off, an open window still offers its way back.
-              canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
-              isPoppedOut: wasPoppedOut,
-              ...(threadKey === routeThreadKey
-                ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
-                : {}),
-              supports: {
-                settlement: configLoaded,
-                snooze: configLoaded,
-                pinning: configLoaded,
-                titleRegeneration: configLoaded,
-              },
-              snoozePresets,
-              confirmsDelete: confirmThreadDelete,
-            }),
-            position,
-            source,
-          ),
+          groups?.length || moveProjects.length
+            ? showContextMenuFallback(items, position, source, ["group", "move-workspace"])
+            : api.contextMenu.show(items, position, source),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (
@@ -3318,6 +3332,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   thread.environmentId,
                 );
           if (preset) attemptSnooze(threadRef, preset);
+          return;
+        }
+        if (clicked.value.startsWith("group:")) {
+          const group = joinableGroups([thread])?.find((g) => clicked.value === `group:${g.id}`);
+          if (group) void setThreadGroups([{ thread, group }]);
+          return;
+        }
+        if (clicked.value.startsWith("move-project:")) {
+          const current = readThreadShell(threadRef);
+          if (
+            !current ||
+            !canMoveThreadWorkspace(current) ||
+            !threadRuntimeCanArchive(current.runtime)
+          )
+            return;
+          const project = readProjects().find(
+            (candidate) =>
+              clicked.value === `move-project:${candidate.id}` &&
+              isThreadWorkspaceDestination(candidate, current.environmentId, current),
+          );
+          if (project) openThreadWorkspaceDialog(threadRef, "project", project.id);
           return;
         }
         switch (clicked.value) {
