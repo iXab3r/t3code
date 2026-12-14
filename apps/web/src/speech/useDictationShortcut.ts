@@ -169,14 +169,15 @@ export function useDictationShortcut(input: ShortcutInput) {
         return;
       if (
         event.key === "Escape" &&
-        !(
-          current.current.editorMenuOpen &&
-          event.target instanceof Element &&
-          event.target.closest('[data-testid="composer-editor"]')
-        ) &&
         (held !== null || (speech.state.phase !== "idle" && speech.state.phase !== "error")) &&
         !inOtherShortcutTarget(id.current, event)
       ) {
+        if (
+          current.current.editorMenuOpen &&
+          event.target instanceof Element &&
+          event.target.closest('[data-testid="composer-editor"]')
+        )
+          return;
         event.preventDefault();
         event.stopImmediatePropagation();
         speech.cancel();

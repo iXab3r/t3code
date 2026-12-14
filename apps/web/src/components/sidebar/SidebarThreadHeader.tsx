@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import {
@@ -32,29 +33,23 @@ import {
   MenuRadioItemIndicator,
   MenuSeparator,
 } from "../ui/menu";
-import { isLoopbackHostname } from "~/environments/primary/target";
+import { useIsClientHostEnvironment } from "~/state/clientHostEnvironment";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { textDirection } from "~/textDirection";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 interface EnvironmentScopeProps {
   ids: readonly EnvironmentId[];
   labels: ReadonlyMap<EnvironmentId, string>;
-  primaryId: EnvironmentId | null;
   selectedId: EnvironmentId | null;
   onChange: (id: EnvironmentId | null) => void;
 }
 
-function SidebarEnvironmentScopeMenu({
-  ids,
-  labels,
-  primaryId,
-  selectedId,
-  onChange,
-}: EnvironmentScopeProps) {
+function SidebarEnvironmentScopeMenu({ ids, labels, selectedId, onChange }: EnvironmentScopeProps) {
   const gt = useGT();
+  const hostId = useAtomValue(localEnvironmentIdAtom);
+  const localId = useIsClientHostEnvironment(hostId) ? hostId : null;
   if (ids.length < 2) return null;
-  const localId =
-    window.desktopBridge || isLoopbackHostname(window.location.hostname) ? primaryId : null;
   const label = (id: EnvironmentId) =>
     id === localId ? gt`This computer` : (labels.get(id) ?? id);
   const remoteIds = ids

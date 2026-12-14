@@ -7,7 +7,6 @@ import {
   prewarmEnvironmentSpeech,
   selectEnvironmentSpeechModel,
   VoiceTranscriptionError,
-  type VoiceDraftSnapshot,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
@@ -52,6 +51,7 @@ import {
   useRetainedVoiceInputSession,
   useVoiceInputSessionActivity,
   useVoiceInputSessionSnapshot,
+  type VoiceDraftInput,
   type VoiceInputTarget,
 } from "./voiceInputSession";
 
@@ -86,8 +86,6 @@ function probeSpeechStatus(prepared: PreparedConnection, refresh = false) {
 // A mic press that granted the local destination is dropped if recording cannot start this soon.
 const GRANT_RESUME_WINDOW_MS = 5_000;
 
-type DraftInput = Omit<VoiceDraftSnapshot, "ownerKey">;
-
 export type VoiceInputPersistentDraft = {
   readonly readStoredText: () => string | null;
   readonly commitStoredText: (text: string) => void;
@@ -116,7 +114,7 @@ type HookInput = {
   readonly readsActivity?: boolean | undefined;
   /** False keeps the transcript off the cleanup provider even when cleanup is on; the model test uses it. */
   readonly cleanup?: boolean | undefined;
-  readonly readDraft: () => DraftInput;
+  readonly readDraft: () => VoiceDraftInput;
   readonly commitDraft: (
     text: string,
     selection: { readonly start: number; readonly end: number },

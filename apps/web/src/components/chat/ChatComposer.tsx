@@ -2404,22 +2404,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   // The mic keeps focus in the editor. Only a new interaction during this take lifts the meter.
   const [editingTake, setEditingTake] = useState<number | null>(null);
-  const recording = speechInput.state.phase === "recording";
+  const speechPhase = speechInput.state.phase;
+  const recording = speechPhase === "recording";
   const revealDictationEditor = () => {
     if (recording) setEditingTake(speechInput.recordingStartedAt);
   };
-  const editorFrozen =
-    speechInput.state.phase === "transcribing" || speechInput.state.phase === "post-processing";
-  const editorText = activePendingProgress ? activePendingProgress.customAnswer : prompt;
+  const editorFrozen = speechPhase === "transcribing" || speechPhase === "post-processing";
+  const editorText = activePendingProgress?.customAnswer ?? prompt;
+  const hasDraftAttachments =
+    composerImages.length + composerFiles.length + allPreparingComposerImages.length > 0;
   const showDraft =
     (editingTake !== null && editingTake === speechInput.recordingStartedAt) ||
     editorText.length > 0 ||
-    composerImages.length + composerFiles.length + allPreparingComposerImages.length > 0;
-  const showLevel = recording || speechInput.state.phase === "transcribing";
-  const dictationCoversDraft =
-    !showDraft && (showLevel || speechInput.state.phase === "post-processing");
+    hasDraftAttachments;
+  const dictationCoversDraft = !showDraft && (recording || editorFrozen);
   const dictationOwnerKey = questionAttachmentTarget ?? composerDraftTargetKey;
-  const dictationLevelFloats = showDraft && showLevel;
+  const dictationLevelFloats = showDraft && (recording || speechPhase === "transcribing");
   // The stack holds this form and the cards a parent renders above it, so the meter clears them all.
   const [dictationPillHost, setDictationPillHost] = useState<HTMLElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the composer stack a parent renders, in the DOM
@@ -2440,10 +2440,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         props.scrollToEndShown ? "mb-12" : "mb-2",
       )}
     >
-      <ComposerDictationLevelPill
-        ownerKey={dictationOwnerKey}
-        live={speechInput.state.phase === "recording"}
-      />
+      <ComposerDictationLevelPill ownerKey={dictationOwnerKey} live={recording} />
     </div>
   ) : null;
   const speechDownload = speechInput.state.phase === "idle" ? (speechInput.download ?? null) : null;
@@ -3255,7 +3252,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const replyTo = composerDraft?.replyTo ?? null;
   // A send waits for compressing images, so they count as attached.
   const holdsNoAttachedContext =
-    composerImages.length + composerFiles.length + allPreparingComposerImages.length === 0 &&
+    !hasDraftAttachments &&
     composerSendState.sendableTerminalContexts.length === 0 &&
     composerPreviewAnnotations.length === 0 &&
     composerReviewComments.length === 0 &&
@@ -4801,10 +4798,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     // Reaches past the editor's inset to the footer's, so the row lines up with attach and send.
                     className="pointer-events-none absolute inset-y-0 -inset-x-1 z-10 flex items-center sm:-inset-x-2 motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:starting:-translate-y-4 motion-safe:starting:opacity-0"
                   >
-                    <ComposerDictationLevel
-                      ownerKey={dictationOwnerKey}
-                      live={speechInput.state.phase === "recording"}
-                    />
+                    <ComposerDictationLevel ownerKey={dictationOwnerKey} live={recording} />
                   </div>
                 ) : null}
                 {/* The draft keeps its place and height under the level row; only its text hides.

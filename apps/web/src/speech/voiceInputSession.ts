@@ -45,7 +45,7 @@ const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
 
 export const IDLE_VOICE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
 
-type DraftInput = Omit<VoiceDraftSnapshot, "ownerKey">;
+export type VoiceDraftInput = Omit<VoiceDraftSnapshot, "ownerKey">;
 
 /** What a recording needs from its editor, read once when it starts. */
 export type VoiceRecordingContext = {
@@ -67,8 +67,8 @@ export type VoiceInputTarget = {
   /** A target that can outlive its editor (a thread draft) keeps recording when the owner changes. */
   readonly persistent: boolean;
   readonly open: (() => void) | null;
-  readonly readDraft: () => DraftInput | null;
-  readonly commitDraft: (text: string, selection: DraftInput["selection"]) => void;
+  readonly readDraft: () => VoiceDraftInput | null;
+  readonly commitDraft: (text: string, selection: VoiceDraftInput["selection"]) => void;
   readonly readContext: () => VoiceRecordingContext;
 };
 
@@ -101,7 +101,7 @@ const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0, levels: 0, previe
 const VOICE_LEVEL_HISTORY = 512;
 export const SILENT_LEVEL_HISTORY: Float32Array = new Float32Array(VOICE_LEVEL_HISTORY);
 
-function cleanupContext({ text, selection }: DraftInput): DraftInput {
+function cleanupContext({ text, selection }: VoiceDraftInput): VoiceDraftInput {
   const limit = 1_024;
   const start = Math.max(0, Math.min(selection.start, text.length));
   const end = Math.max(start, Math.min(selection.end, text.length));

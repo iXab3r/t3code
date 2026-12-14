@@ -1278,16 +1278,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const projectFilter = revealWidensScope ? null : chosenScopeProjectKeys;
-  const scopedProjectKeys =
-    selectedEnvironmentId === null
-      ? projectFilter
-      : new Set(
-          projects
-            .filter((project) => project.environmentId === selectedEnvironmentId)
-            .map((project) => `${project.environmentId}:${project.id}`)
-            .filter((key) => projectFilter === null || projectFilter.has(key)),
-        );
+  let scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  if (selectedEnvironmentId !== null) {
+    const matches = new Set<string>();
+    for (const [key, project] of projectByKey) {
+      if (project.environmentId !== selectedEnvironmentId) continue;
+      if (!scopedProjectKeys || scopedProjectKeys.has(key)) matches.add(key);
+    }
+    scopedProjectKeys = matches;
+  }
   const searchEnvironmentIds =
     selectedEnvironmentId === null ? connectedEnvironmentIds : [selectedEnvironmentId];
   const searchEnvironmentLabels =
@@ -3623,7 +3622,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               environmentScope={{
                 ids: connectedEnvironmentIds,
                 labels: environmentLabelById,
-                primaryId: primaryEnvironmentId,
                 selectedId: selectedEnvironmentId,
                 onChange: (id) => {
                   clearSelection();
