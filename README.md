@@ -13,6 +13,13 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Filter threads by computer.** Use the monitor beside the project folder in
+  Search to narrow the sidebar and search results to one connected computer.
+  Choose All environments to show every computer again.
+- **Edit while dictating.** Click the recording waveform to type, paste images,
+  or add files in the chat editor. The waveform floats above the draft and returns
+  when you leave the editor empty. Hover over Stop and click the × below it
+  to discard the recording and keep your edits. Escape also cancels recording.
 - **Unread completion badges persist.** Background thread completions stay marked
   until you view the corresponding threads, so finishing work is easier to find.
 - **Update T3 without updating providers.** The update dialog remembers whether to

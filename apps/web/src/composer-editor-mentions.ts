@@ -122,6 +122,14 @@ export function collectComposerPromptInlineTokens(text: string) {
   ].sort((left, right) => left.start - right.start);
 }
 
+export function snapComposerInsertion(text: string, offset: number) {
+  if (offset === 0 || offset === text.length) return offset;
+  const chip = collectComposerPromptInlineTokens(text).find(
+    ({ start, end }) => start < offset && offset < end,
+  );
+  return chip?.end ?? offset;
+}
+
 function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegment[] {
   const segments: ComposerPromptSegment[] = [];
   if (!text) {

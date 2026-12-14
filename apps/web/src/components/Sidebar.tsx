@@ -1104,6 +1104,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
+  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(null);
   const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
   const clearPendingFileDrop = useSidebarPendingFileDropStore((s) => s.clearPendingFileDrop);
   const [renamingThreadRef, setRenamingThreadRef] = useState<ScopedThreadRef | null>(null);
@@ -1220,7 +1221,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
   // already lists the row; the active row's ref callback scrolls to it.
-  const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
+  const { widensScope: revealWidensScope, pendingKey } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRevealKey,
     routeKeyInPlace,
@@ -1233,8 +1234,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
+  const revealOtherEnvironment =
+    pendingKey !== null &&
+    !isSearchingThreads &&
+    routeThreadRef !== null &&
+    routeThreadRef.environmentId !== selectedEnvironmentId;
+  if (
+    selectedEnvironmentId !== null &&
+    (revealOtherEnvironment ||
+      connectedEnvironmentIds.length < 2 ||
+      !connectedEnvironmentIds.includes(selectedEnvironmentId))
+  ) {
+    setSelectedEnvironmentId(null);
+  }
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
-  const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
+  const projectScopeKey = JSON.stringify([selectedEnvironmentId, ...projectScopeKeys]);
   const toggleProjectScopeKey = useStableCallback((key: string) =>
     setProjectScopeKeys(
       projectScopeKeys.includes(key)
@@ -1264,17 +1278,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  let scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  if (selectedEnvironmentId !== null) {
+    const matches = new Set<string>();
+    for (const [key, project] of projectByKey) {
+      if (project.environmentId !== selectedEnvironmentId) continue;
+      if (!scopedProjectKeys || scopedProjectKeys.has(key)) matches.add(key);
+    }
+    scopedProjectKeys = matches;
+  }
+  const searchEnvironmentIds =
+    selectedEnvironmentId === null ? connectedEnvironmentIds : [selectedEnvironmentId];
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
-          connectedEnvironmentIds.flatMap((environmentId) => {
+          searchEnvironmentIds.flatMap((environmentId) => {
             const label = environmentLabelById.get(environmentId);
             return label === undefined ? [] : [[environmentId, label]];
           }),
         )
       : undefined;
-  const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
+  const threadSearch = useThreadSearch(searchEnvironmentIds, threadSearchQuery, {
     ...(scopedProjectGroups.length === 0
       ? {}
       : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
@@ -1432,7 +1456,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)) &&
+      (selectedEnvironmentId === null ||
+        group.memberProjectRefs.some((ref) => ref.environmentId === selectedEnvironmentId)),
   });
 
   const setThreadGroups = useSetThreadGroups();
@@ -3593,6 +3619,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
+              environmentScope={{
+                ids: connectedEnvironmentIds,
+                labels: environmentLabelById,
+                selectedId: selectedEnvironmentId,
+                onChange: (id) => {
+                  clearSelection();
+                  setSelectedEnvironmentId(id);
+                  setSearchHighlightKey(null);
+                  setScrollActiveSearchResult(true);
+                  scrollSidebarToTop(sidebarContentRef.current);
+                },
+              }}
               projectScope={
                 <SidebarProjectScopeMenu
                   scopeGroups={scopeGroups}

@@ -171,7 +171,34 @@ export function ComposerSpeechControls(
   props: SpeechControlsProps & { onCancel(): void; onSkipPostProcessing(): void },
 ) {
   const gt = useGT();
-  if (props.floatingStatus) return <ComposerSpeechButton {...props} />;
+  if (props.floatingStatus) {
+    const discard = gt`Discard recording`;
+    return (
+      <div className="group/voice relative flex shrink-0 items-center self-stretch">
+        <ComposerSpeechButton {...props} />
+        {props.state.phase === "recording" ? (
+          <div className="invisible absolute inset-x-0 top-full z-30 mt-2 flex -translate-y-1/2 justify-center group-hover/voice:visible group-focus-within/voice:visible pointer-coarse:visible [@media(hover:none)]:visible">
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-xs-pill"
+                  variant="outline"
+                  aria-label={discard}
+                  onPointerDown={keepFocus}
+                  onClick={props.onCancel}
+                />
+              }
+              label={`${discard} (Esc)`}
+              side="left"
+            >
+              <XIcon />
+            </SharedTooltipTrigger>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   if (props.state.phase === "error") {
     return (
       <VoiceInputErrorPill
@@ -274,10 +301,6 @@ export function ComposerDictationLevel(props: {
   );
 }
 
-/**
- * The level meter for a draft that already had text when dictation began. It floats above the
- * composer, so the text stays readable while its transcript is on the way.
- */
 export function ComposerDictationLevelPill(props: { ownerKey: string; live: boolean }) {
   return (
     // The capsule is translucent; this backs it so the conversation under it does not show through.

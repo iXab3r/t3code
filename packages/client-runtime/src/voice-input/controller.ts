@@ -76,6 +76,8 @@ export function voiceInputBlocksSubmission(state: VoiceInputState): boolean {
 }
 
 export type VoiceDraftSnapshot = {
+  /** A shared suffix can put the mapped offset inside an inline chip inserted during recording. */
+  readonly snapInsertion?: (text: string, offset: number) => number;
   readonly ownerKey: string;
   readonly text: string;
   readonly selection: { readonly start: number; readonly end: number };
@@ -189,14 +191,15 @@ export function resolveTranscriptCommit(
   const { text } = current;
   // An edit made while recording (a citation, a paste) is never replaced. The edit's position is
   // ambiguous over repeated text, so insert after the selection under both extreme alignments.
-  const unchanged = text === captured.text;
-  const end = unchanged
-    ? captured.selection.end
-    : Math.max(
-        mapPosition(captured.text, text, captured.selection.end, false),
-        mapPosition(captured.text, text, captured.selection.end, true),
-      );
-  const start = unchanged ? captured.selection.start : end;
+  let { start, end } = captured.selection;
+  if (text !== captured.text) {
+    const mappedEnd = Math.max(
+      mapPosition(captured.text, text, end, false),
+      mapPosition(captured.text, text, end, true),
+    );
+    end = captured.snapInsertion?.(text, mappedEnd) ?? mappedEnd;
+    start = end;
+  }
   const isEmptySelection = start === end;
   const language = locale.split(/[-_]/)[0]!.toLowerCase();
   let insertion = replacement;

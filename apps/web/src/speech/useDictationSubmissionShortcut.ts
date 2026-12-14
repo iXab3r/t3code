@@ -6,7 +6,7 @@ import { shouldRedirectInputToComposer } from "../components/chat/composerFocusR
 function isFrozenComposerTarget(target: Element, form: HTMLFormElement | null) {
   return (
     !!form?.contains(target) &&
-    !!target.closest('[data-testid="composer-editor"]') &&
+    !!target.closest('[data-testid="composer-editor"][contenteditable="false"]') &&
     !target.closest("textarea, input, button")
   );
 }
