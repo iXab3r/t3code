@@ -171,7 +171,33 @@ export function ComposerSpeechControls(
   props: SpeechControlsProps & { onCancel(): void; onSkipPostProcessing(): void },
 ) {
   const gt = useGT();
-  if (props.floatingStatus) return <ComposerSpeechButton {...props} />;
+  if (props.floatingStatus) {
+    const discard = gt`Discard recording`;
+    return (
+      <div className="group/voice flex shrink-0 items-center gap-1 pointer-coarse:gap-3">
+        {props.state.phase === "recording" ? (
+          <div className="pointer-events-none flex opacity-0 group-hover/voice:pointer-events-auto group-hover/voice:opacity-100 group-focus-within/voice:pointer-events-auto group-focus-within/voice:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost-destructive"
+                  aria-label={discard}
+                  onPointerDown={keepFocus}
+                  onClick={props.onCancel}
+                />
+              }
+              label={`${discard} (Esc)`}
+            >
+              <XIcon />
+            </SharedTooltipTrigger>
+          </div>
+        ) : null}
+        <ComposerSpeechButton {...props} />
+      </div>
+    );
+  }
   if (props.state.phase === "error") {
     return (
       <VoiceInputErrorPill
