@@ -1,11 +1,12 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId, type ContextMenuSource } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { truncate } from "@t3tools/shared/String";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import type { HistoryDirection } from "../../navigationHistory";
 import type { AppRouter } from "../../router";
@@ -19,12 +20,12 @@ import { isShellLessPage, readDismissedAppModalEntryKeys } from "./mainAppLocati
 const isEnvironmentId = Schema.is(EnvironmentId);
 const isThreadId = Schema.is(ThreadId);
 
-function threadLabel(title?: string, project?: string) {
+function threadLabel(m: MessageResolver, title?: string, project?: string) {
   const name = truncate(title?.trim().replace(/\s+/g, " ") ?? "", 72) || m(msg("Untitled thread"));
   return project ? `${name} · ${truncate(project.replace(/\s+/g, " "), 30)}` : name;
 }
 
-function historyLabel(router: AppRouter, url: string) {
+function historyLabel(m: MessageResolver, router: AppRouter, url: string) {
   // Electron uses hash routing. Query strings and citation fragments are not page names.
   const path = new URL(url).hash.slice(1).split(/[?#]/, 1)[0]?.replace(/\/+$/, "") || "/";
   if (isShellLessPage(path)) return null;
@@ -62,7 +63,7 @@ function historyLabel(router: AppRouter, url: string) {
         input: { environmentId: linkedEnvironmentId, threadId: linkedThreadId },
       }),
     );
-    return threadLabel(view?.thread.projection?.thread.title ?? m(msg("Linked thread")));
+    return threadLabel(m, view?.thread.projection?.thread.title ?? m(msg("Linked thread")));
   }
   const target = resolveThreadRouteTarget(routeParams);
   if (!target) return null;
@@ -77,6 +78,7 @@ function historyLabel(router: AppRouter, url: string) {
   const owner = thread ?? draft;
   const project = owner && readProject(scopeProjectRef(owner.environmentId, owner.projectId));
   return threadLabel(
+    m,
     ref ? thread?.title : m(msg("Unsent draft")),
     project?.isScratch ? undefined : project?.title,
   );
@@ -95,10 +97,11 @@ export async function showHistoryMenu(
     direction === "back"
       ? entries.slice(0, current.index).reverse()
       : entries.slice(current.index + 1);
+  const m = await getMessages();
   const dismissed = new Set(readDismissedAppModalEntryKeys());
   const items = stops.flatMap((entry) => {
     if (!entry.url || dismissed.has(entry.id)) return [];
-    const label = historyLabel(router, entry.url);
+    const label = historyLabel(m, router, entry.url);
     return label ? [{ id: entry.id, label }] : [];
   });
   if (!items.length) return;

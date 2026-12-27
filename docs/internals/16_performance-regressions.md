@@ -31,7 +31,7 @@ transfer across real HTTP, SSE, and WebSocket handlers (in both `remote` compres
 `uncompressed` modes) is enforced in
 [`wireTransferBenchmark.integration.test.ts`](../../apps/server/benchmarks/wireTransferBenchmark.integration.test.ts),
 and client-side subscription, prefetch, Ack, and refetch efficiency is enforced in
-[`wireEfficiency.test.ts`](../../packages/client-runtime/src/state/wireEfficiency.test.ts). Run
+[`wireEfficiency.test.ts`](../../packages/client-runtime/benchmarks/wireEfficiency.test.ts). Run
 `vp run report:wire run --out <path>` and `vp run report:wire compare <before> <after>` locally
 whenever changing wire schemas, RPC streaming, compression, config/settings/shell sync, or client
 query/subscription wiring; CI publishes all three measurements in the single PR comment managed by
@@ -42,13 +42,15 @@ Core wire invariants:
 - **Bounded windows.** Cold opens, history pages, and resume catch-ups enforce byte and row bounds
   before decoding full payloads, and exclude finished runs and duplicate message tables outside the
   active window.
-- **A jump far back leaves a gap.** Reaching an old entry by loading every row after it costs
+- **Skipped rows are a gap, not a load.** Reaching an old entry by loading every row after it costs
   seconds on a long thread, so a client that sends `detach` gets the page around the entry and
   records the rows it skipped as a gap
-  ([`threadHistoryMerge.ts`](../../packages/client-runtime/src/state/threadHistoryMerge.ts)). Only a
-  timeline that draws gaps may ask: the web chat view and the mobile thread feed do. Pages beside a
-  gap are placed by turn-item ordinal, so the server never detaches a thread that shows a fork's
-  ancestry. Rows below a gap can start mid-run, with their prompt unloaded.
+  ([`threadHistoryMerge.ts`](../../packages/client-runtime/src/state/threadHistoryMerge.ts)). A
+  cold open whose newest turn is longer than the window does the same for a client that accepts
+  `historyGapCursor`: it gets the turn's prompt, a gap, and the turn's latest rows. Only a timeline
+  that draws gaps may ask: the web chat view and the mobile thread feed do (`TimelineHistoryGaps`).
+  Pages beside a gap are placed by turn-item ordinal, so the server never detaches a thread that
+  shows a fork's ancestry. Rows below a jump's gap can start mid-run, with their prompt unloaded.
 - **No raw tool bodies on thread snapshots.** Raw command output, dynamic-tool result bodies, and
   inline file-change bodies are omitted at the wire boundary (diffs and explicit transcript exports
   fetch full data on demand).

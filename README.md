@@ -13,24 +13,22 @@ fx, and ACP providers.
 
 ## What this fork changes
 
-- **Sort sidebar search results.** Use the sort button beside search history
+- **Work with YouTrack issues.** Connect a YouTrack Cloud site in Settings → Source control &
+  issues to browse, search, file, edit, and move its issues in Issues, and to link them to
+  threads. Agents use the same connection.
+- **Sort sidebar search results.** Use the sort button in the search field
   to order matches by relevance (the default), recent use, creation date,
   thread name, or project name. Recent use counts opening a thread or sending
   a message. The app remembers your choice on this device.
 - **Organize a thread from the sidebar.** Hover over Add to group, Move to group,
   or Move to project to see destinations. Click the label for the full dialog.
-  Choosing a group applies it immediately. Choosing a project opens the move
-  confirmation with that project selected.
+  Choosing a group applies it immediately. Choosing a project opens the project
+  picker with that project first; press Enter to confirm.
 - **Jump through desktop history.** Right-click Back or Forward in the sidebar
   and choose a thread or page. The closest stop appears first.
-- **Filter threads by computer.** Use the monitor beside the project folder in
-  Search to narrow the sidebar and search results to one connected computer.
-  Choose All environments to show every computer again.
-- **Edit while dictating.** Click the recording waveform to type, paste images,
-  or add files in the chat editor. The waveform floats above the draft and returns
-  when you leave the editor empty. Hover over Stop and click the × below it
-  to discard the recording and keep your edits. The same × is available on the
-  top bar after switching threads. Escape also cancels recording in the editor.
+- **Discard a recording with the mouse.** While dictating, hover over Stop and click
+  the × below it to drop the recording and keep your draft. The same × is available
+  on the top bar after switching threads.
 - **Unread completion badges persist.** Background thread completions stay marked
   until you view the corresponding threads, so finishing work is easier to find.
 - **Update T3 without updating providers.** The update dialog remembers whether to
@@ -41,7 +39,7 @@ fx, and ACP providers.
 This list describes shipped differences. Keep it current when a fork feature is
 added, changed, or removed; see the [fork workflow](docs/operations/personal-fork.md).
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
 
 ## Installation
 

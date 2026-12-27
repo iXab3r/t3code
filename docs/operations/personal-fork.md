@@ -48,6 +48,7 @@ of re-merging it.
   Upstream clears the badge on any window focus and has no "viewed" notion; we keep
   an unread tag per thread until it is visited and skip disabled environments.
   Keep upstream's new notification state fields and layer our `unreadTag` on top.
+  Upstream's `badged` set holds alerts that still count; ours adds unread threads to it.
   Obsolete once upstream tracks unread completions itself. The costliest patch.
 - **Provider CLI choice in app updates** (`e602c954ad`):
   `apps/web/src/components/sidebar/SidebarUpdatePill.tsx` and
@@ -66,6 +67,9 @@ of re-merging it.
   `scripts/personal-release/sign-macos.mjs` when `T3CODE_MACOS_SELF_SIGN_IDENTITY` is
   set. electron-builder only finds trusted identities, so the hook replaces its ad hoc
   identity with ours; keep it beside upstream's `--signed` branch.
+- **Sidebar search sort**: `searchThreadList` in `packages/client-runtime/src/state/threadList.ts` and
+  `rankTitles` in the server's `ThreadSearch.ts`. Both must order matches before their limits cut.
+  Upstream rewrites the ranking often; keep its version and apply `orderThreadSearchMatches` last.
 - **`knip.jsonc` entries** for `scripts/personal-release/*.mjs` and the fork
   **README** installation section: keep ours alongside upstream's additions.
 
