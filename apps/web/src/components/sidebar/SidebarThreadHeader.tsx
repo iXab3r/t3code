@@ -1,15 +1,6 @@
-import { useAtomValue } from "@effect/atom-react";
-import { ThreadSearchSort, type EnvironmentId } from "@t3tools/contracts";
+import { ThreadSearchSort } from "@t3tools/contracts/threadSearch";
 import { useGT } from "gt-react";
-import {
-  ArrowDownWideNarrowIcon,
-  HistoryIcon,
-  MonitorCheckIcon,
-  MonitorIcon,
-  SearchIcon,
-  SquarePenIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowDownWideNarrowIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -17,91 +8,32 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useStore } from "zustand";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { ScrollArea } from "../ui/scroll-area";
-import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   Menu,
   MenuGroup,
   MenuGroupLabel,
-  MenuTrigger,
-  MenuPopup,
-  MenuItem,
   MenuItemLabel,
+  MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuRadioItemIndicator,
-  MenuSeparator,
+  MenuTrigger,
 } from "../ui/menu";
-import { useIsClientHostEnvironment } from "~/state/clientHostEnvironment";
-import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
-import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
-
-interface EnvironmentScopeProps {
-  ids: readonly EnvironmentId[];
-  labels: ReadonlyMap<EnvironmentId, string>;
-  selectedId: EnvironmentId | null;
-  onChange: (id: EnvironmentId | null) => void;
-}
-
-function SidebarEnvironmentScopeMenu({ ids, labels, selectedId, onChange }: EnvironmentScopeProps) {
-  const gt = useGT();
-  const hostId = useAtomValue(localEnvironmentIdAtom);
-  const localId = useIsClientHostEnvironment(hostId) ? hostId : null;
-  if (ids.length < 2) return null;
-  const label = (id: EnvironmentId) =>
-    id === localId ? gt`This computer` : (labels.get(id) ?? id);
-  const remoteIds = ids
-    .filter((id) => id !== localId)
-    .sort((a, b) => label(a).localeCompare(label(b)));
-  const option = (id: EnvironmentId | null) => (
-    <MenuRadioItem key={id ?? ""} value={id} closeOnClick>
-      <span className="flex items-center gap-2">
-        <span className="flex-1 truncate" dir="auto">
-          {id === null ? gt`All environments` : label(id)}
-        </span>
-        <MenuRadioItemIndicator />
-      </span>
-    </MenuRadioItem>
-  );
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <SidebarHeaderIconButton
-            label={selectedId === null ? gt`Environments` : label(selectedId)}
-            isActive={selectedId !== null}
-          />
-        }
-      >
-        {selectedId === null ? <MonitorIcon /> : <MonitorCheckIcon />}
-      </MenuTrigger>
-      <MenuPopup align="end" className="min-w-48 max-w-72">
-        <MenuRadioGroup value={selectedId} onValueChange={onChange}>
-          {localId !== null && ids.includes(localId) ? option(localId) : null}
-          {option(null)}
-          <MenuSeparator />
-          <ScrollArea
-            className="h-auto max-h-[clamp(4rem,calc(var(--available-height)-5rem),17.5rem)]"
-            alwaysShowVerticalScrollbar
-            focusRing={false}
-            observeContent
-          >
-            {remoteIds.map(option)}
-          </ScrollArea>
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
-  );
-}
+import {
+  activeSearchResultIndex,
+  searchResultElementId,
+  type SearchHighlight,
+} from "./SidebarSearchResults";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
-  environmentScope: EnvironmentScopeProps;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -110,19 +42,19 @@ export interface SidebarThreadHeaderProps {
   showNewThreadInProjectHint: boolean;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
-  searchSort: ThreadSearchSort;
-  onSearchSortChange: (sort: ThreadSearchSort) => void;
   onSearchQueryChange: (value: string) => void;
+  searchSort: ThreadSearchSort;
+  onSearchSortChange: (value: ThreadSearchSort) => void;
+  onSearchFocus: () => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
-  searchResultCount: number;
-  activeSearchResultIndex: number;
+  searchResultKeys: ReadonlyArray<string>;
+  searchHighlight: SearchHighlight;
   onClearSearch: () => void;
 }
 
 export function SidebarThreadHeader({
   hasProjects,
-  environmentScope,
   projectScope,
   onNewThread,
   newThreadDisabled,
@@ -131,17 +63,17 @@ export function SidebarThreadHeader({
   showNewThreadInProjectHint,
   searchInputRef,
   searchQuery,
+  onSearchQueryChange,
   searchSort,
   onSearchSortChange,
-  onSearchQueryChange,
+  onSearchFocus,
   onSearchKeyDown,
   isSearching,
-  searchResultCount,
-  activeSearchResultIndex,
+  searchResultKeys,
+  searchHighlight,
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
-  const history = useSearchQueryHistoryStore();
   const sortLabels = {
     relevance: gt`Relevance`,
     recent: gt`Recently used`,
@@ -149,9 +81,6 @@ export function SidebarThreadHeader({
     title: gt`Thread name`,
     project: gt`Project name`,
   } satisfies Record<ThreadSearchSort, string>;
-  const resultsVisible = isSearching && searchResultCount > 0;
-  // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
-  const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
   const newThreadLabel = newThreadShortcutLabel
     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
     : gt`New thread`;
@@ -160,26 +89,15 @@ export function SidebarThreadHeader({
     <div className="isolate flex items-center gap-1">
       <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
-        <SidebarInput
-          ref={searchInputRef}
-          nativeInput
-          type="search"
-          dir={textDirection(searchQuery) ?? "auto"}
-          value={searchQuery}
-          onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
+        <SidebarSearchInput
+          inputRef={searchInputRef}
+          query={searchQuery}
+          onQueryChange={onSearchQueryChange}
+          onFocus={onSearchFocus}
           onKeyDown={onSearchKeyDown}
-          placeholder={gt({ context: "search field placeholder" })`Search`}
-          aria-label={gt`Search threads`}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={resultsVisible}
-          aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
-          aria-activedescendant={
-            activeResultExists
-              ? `sidebar-thread-search-result-${activeSearchResultIndex}`
-              : undefined
-          }
-          className="min-w-0 flex-1"
+          isSearching={isSearching}
+          resultKeys={searchResultKeys}
+          highlight={searchHighlight}
         />
         <div className="flex shrink-0 items-center gap-0.5">
           <Menu>
@@ -211,37 +129,6 @@ export function SidebarThreadHeader({
               </MenuGroup>
             </MenuPopup>
           </Menu>
-          {history.queries.length > 0 ? (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    size="icon-micro"
-                    variant="ghost-muted"
-                    aria-label={gt`Recent searches`}
-                  />
-                }
-              >
-                <HistoryIcon className="size-3" />
-              </MenuTrigger>
-              <MenuPopup align="end" finalFocus={searchInputRef}>
-                {history.queries.map((query) => (
-                  <MenuItem key={query} onClick={() => onSearchQueryChange(query)}>
-                    <MenuItemLabel dir={textDirection(query)}>{query}</MenuItemLabel>
-                  </MenuItem>
-                ))}
-                <MenuSeparator />
-                <MenuItem
-                  onClick={() => {
-                    onSearchQueryChange("");
-                    history.clear();
-                  }}
-                >
-                  <MenuItemLabel>{gt`Clear search history`}</MenuItemLabel>
-                </MenuItem>
-              </MenuPopup>
-            </Menu>
-          ) : null}
           {isSearching ? (
             <Button
               type="button"
@@ -260,7 +147,6 @@ export function SidebarThreadHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center">
-        <SidebarEnvironmentScopeMenu {...environmentScope} />
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
@@ -288,6 +174,49 @@ export function SidebarThreadHeader({
   );
 }
 
+/** The part of the header that follows the highlighted result. */
+function SidebarSearchInput({
+  inputRef,
+  ...props
+}: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  query: string;
+  onQueryChange: (value: string) => void;
+  onFocus: () => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
+  isSearching: boolean;
+  resultKeys: ReadonlyArray<string>;
+  highlight: SearchHighlight;
+}) {
+  const gt = useGT();
+  const activeIndex = useStore(props.highlight, ({ key }) =>
+    activeSearchResultIndex(props.resultKeys, key, !props.isSearching),
+  );
+  const resultsVisible = props.resultKeys.length > 0;
+  return (
+    <SidebarInput
+      ref={inputRef}
+      nativeInput
+      type="search"
+      dir={textDirection(props.query) ?? "auto"}
+      value={props.query}
+      onChange={(event) => props.onQueryChange(event.currentTarget.value)}
+      onFocus={props.onFocus}
+      onKeyDown={props.onKeyDown}
+      placeholder={gt({ context: "search field placeholder" })`Search`}
+      aria-label={gt`Search threads`}
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={resultsVisible}
+      aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
+      aria-activedescendant={
+        resultsVisible && activeIndex >= 0 ? searchResultElementId(activeIndex) : undefined
+      }
+      className="min-w-0 flex-1"
+    />
+  );
+}
+
 export function SidebarHeaderIconButton({
   label,
   tooltip = label,
@@ -301,7 +230,7 @@ export function SidebarHeaderIconButton({
   children?: ReactNode;
 } & Omit<
   ComponentProps<typeof SidebarMenuButton>,
-  "children" | "className" | "tooltip" | "aria-label"
+  "children" | "className" | "tooltip" | "isActive" | "aria-label"
 >) {
   return (
     <SharedTooltipTrigger

@@ -1,5 +1,6 @@
-import { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import * as Atom from "effect/reactivity/Atom";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
@@ -47,6 +48,7 @@ vi.mock("../ProviderUpdatesAction", () => ({
     })),
     updateAll: mocks.updateProviders,
   }),
+  useUncheckedProvidersNote: () => null,
 }));
 vi.mock("../ServerUpdateAction", () => ({
   canUpdateServer: () => true,
