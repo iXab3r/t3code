@@ -10,6 +10,10 @@ import {
   LINEAR_KIND,
   parseLinearIssueUrl,
 } from "@t3tools/issue-tracker-linear/shared/issueUrl";
+import {
+  YOUTRACK_KIND,
+  parseYouTrackIssueUrl,
+} from "@t3tools/issue-tracker-youtrack/shared/issueUrl";
 
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/shell.ts";
@@ -63,8 +67,11 @@ function parseIssueLink(
 
 function parseStandaloneIssueLink(url: string) {
   try {
-    const link = parseLinearIssueUrl(new URL(url));
-    return link === null ? null : { tracker: LINEAR_KIND, link };
+    const parsed = new URL(url);
+    const linear = parseLinearIssueUrl(parsed);
+    if (linear !== null) return { tracker: LINEAR_KIND, link: linear };
+    const youTrack = parseYouTrackIssueUrl(parsed);
+    return youTrack === null ? null : { tracker: YOUTRACK_KIND, link: youTrack };
   } catch {
     return null;
   }
@@ -75,14 +82,14 @@ export function isStandaloneIssueLink(url: string): boolean {
   return parseStandaloneIssueLink(url) !== null;
 }
 
-const LINEAR_LINK_HINT_PATTERN = new RegExp(
-  `${LINEAR_HOST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?::\\d*)?/`,
+const STANDALONE_LINK_HINT_PATTERN = new RegExp(
+  `${LINEAR_HOST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?::\\d*)?/|\\.(?:youtrack\\.cloud|myjetbrains\\.com/youtrack)/issue/`,
   "i",
 );
 
 /** A cheap pre-check, so text without such a link never asks for the bindings. */
 export function mayContainStandaloneIssueLink(text: string): boolean {
-  return LINEAR_LINK_HINT_PATTERN.test(text);
+  return STANDALONE_LINK_HINT_PATTERN.test(text);
 }
 
 /**

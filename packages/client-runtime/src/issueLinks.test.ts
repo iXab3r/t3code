@@ -107,6 +107,36 @@ describe("resolveIssueLinkTarget", () => {
     ]).toEqual(["p2", "p1"]);
   });
 
+  it("reads a YouTrack link only on the connected site", () => {
+    const tracker = IssueTrackerKind.make("youtrack");
+    const trackers = {
+      trackers: [
+        {
+          tracker,
+          displayName: "YouTrack",
+          host: "youtrack.cloud",
+          scopeNoun: "project",
+          credential: { label: "Permanent token", helpUrl: null },
+          connected: true,
+          account: "julius",
+          detail: null,
+          workspace: "acme.myjetbrains.com",
+          scopes: [],
+        },
+      ],
+      bindings: { [ProjectId.make("p2")]: { tracker, scope: "WEB" } },
+    };
+    const resolve = (url: string) => resolveIssueLinkTarget({ url, projects, trackers });
+    expect(resolve("https://acme.myjetbrains.com/youtrack/issue/WEB-17/fix-it")?.ref).toEqual({
+      projectId: "p2",
+      tracker: "youtrack",
+      host: "youtrack.cloud",
+      scope: "WEB",
+      key: "WEB-17",
+    });
+    expect(resolve("https://other.myjetbrains.com/youtrack/issue/WEB-17")).toBeNull();
+  });
+
   it.each([
     "https://github.com.evil.example/acme/web/issues/7",
     "https://github.com/acme/web/pull/7",
@@ -118,6 +148,8 @@ describe("resolveIssueLinkTarget", () => {
 describe("mayContainStandaloneIssueLink", () => {
   it.each([
     ["[issue](https://linear.app/acme/issue/WEB-17)", true],
+    ["[issue](https://acme.youtrack.cloud/issue/WEB-17)", true],
+    ["[issue](https://acme.myjetbrains.com/youtrack/issue/WEB-17)", true],
     ["[issue](https://github.com/acme/web/issues/7)", false],
   ])("classifies %s as %s", (text, expected) => {
     expect(mayContainStandaloneIssueLink(text)).toBe(expected);

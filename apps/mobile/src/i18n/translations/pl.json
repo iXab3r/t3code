@@ -4369,9 +4369,11 @@
   "12ebc88b678d7a97": "Zgłoszeń nie można jeszcze przeglądać dla tego hosta.",
   "bee6095ec0820dd2": "Nie połączono. Dodaj swój osobisty klucz API, aby wyświetlić jego zgłoszenia.",
   "6c9e9697e0097edd": "Nie połączono. Dodaj swój token API, aby wyświetlić jego zgłoszenia.",
+  "896097d1960b4dee": "Nie połączono. Dodaj swój token stały, aby wyświetlić jego zgłoszenia.",
   "15054a99a0bf2e22": "Zapisane poświadczenie zostało odrzucone.",
   "d1b3f4aa69283c36": ["Połączono jako ", ["account"], " · brak jeszcze podłączonych projektów. Powiąż jeden z zespołem Linear, aby wyświetlić jego zgłoszenia."],
   "020ad88a80ac8aa5": ["Połączono jako ", ["account"], " · brak jeszcze podłączonych projektów. Powiąż jeden z projektem Jira, aby wyświetlić jego zgłoszenia."],
+  "acb8178b650fddd9": ["Połączono jako ", ["account"], " · brak jeszcze podłączonych projektów. Powiąż jeden z projektem YouTrack, aby wyświetlić jego zgłoszenia."],
   "38eeb45ad3f80152": [
     [
       "count",

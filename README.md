@@ -13,6 +13,9 @@ fx, and ACP providers.
 
 ## What this fork changes
 
+- **Work with YouTrack issues.** Connect a YouTrack Cloud site in Settings → Source control &
+  issues to browse, search, file, edit, and move its issues in Issues, and to link them to
+  threads. Agents use the same connection.
 - **Sort sidebar search results.** Use the sort button in the search field
   to order matches by relevance (the default), recent use, creation date,
   thread name, or project name. Recent use counts opening a thread or sending
