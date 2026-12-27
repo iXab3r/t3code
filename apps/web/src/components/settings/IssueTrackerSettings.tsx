@@ -11,7 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, TicketIcon, XIcon } from "lucide-react";
 import { useState, type ElementType } from "react";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { IssueTrackerConnection, IssueTrackerConnectionList } from "@t3tools/contracts/issue";
@@ -40,6 +40,7 @@ type TrackerIcon = ElementType<{ className?: string }>;
 const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
   jira: JiraIcon,
   linear: LinearIcon,
+  youtrack: TicketIcon,
 };
 
 /**
