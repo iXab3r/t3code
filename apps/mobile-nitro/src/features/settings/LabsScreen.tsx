@@ -34,6 +34,7 @@ interface LabsEnvironment {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "deleteOldToolCalls"
+  | "machineLoadHistoryEnabled"
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled";
 
@@ -79,6 +80,9 @@ export function LabsScreen() {
   );
   const oldToolCalls = environments.filter(
     (entry) => entry.config.environment.capabilities.deleteOldToolCalls === true,
+  );
+  const loadHistory = environments.filter(
+    (entry) => entry.config.environment.capabilities.machineLoadHistory === true,
   );
   return (
     <SettingsPage>
@@ -175,6 +179,25 @@ export function LabsScreen() {
               key={entry.environmentId}
               environment={entry}
               setting="deleteOldToolCalls"
+            />
+          ))}
+        </GroupedSection>
+      )}
+      {loadHistory.length === 0 ? null : (
+        <GroupedSection
+          key="load-history"
+          title={m(msg`Beta: ${{ feature: m(msg("Machine load history")) }}`)}
+          footer={m(
+            msg(
+              "Checks itself and its linked machines once a minute and records their CPU, memory and disk use. Lists of machines then show how busy each one is. Turn it on for one machine only.",
+            ),
+          )}
+        >
+          {loadHistory.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="machineLoadHistoryEnabled"
             />
           ))}
         </GroupedSection>

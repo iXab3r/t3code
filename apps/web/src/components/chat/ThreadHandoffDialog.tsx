@@ -17,6 +17,7 @@ import { threadHandoffDialog, threadHandoffEnvironment } from "~/state/threadHan
 import { useAtomCommand } from "~/state/use-atom-command";
 import { DialogWindow } from "../DialogWindow";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { MachineLoadBadge } from "../MachineLoadBadge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -164,6 +165,7 @@ function ThreadHandoffDialog({
                       <span className="truncate">
                         <Var>{option.label}</Var>
                       </span>
+                      <MachineLoadBadge environmentId={option.environmentId} />
                     </span>
                     {option.reason === null ? null : (
                       <span className="text-muted-foreground text-xs">{option.reason}</span>

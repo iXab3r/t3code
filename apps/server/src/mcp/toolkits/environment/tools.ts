@@ -5,7 +5,11 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts/orchestratorMcp";
-import { HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
+import {
+  HostPressureLevel,
+  MachineLoad,
+  MachineLoadReading,
+} from "@t3tools/contracts/resourceTelemetry";
 import {
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
@@ -18,6 +22,7 @@ import * as Toolkit from "effect/ai/Toolkit";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as MachineLoadHistory from "../../../resourceTelemetry/MachineLoadHistory.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -48,6 +53,7 @@ const shared = {
     Settings.ServerSettingsService,
     ThreadCommandExecutor.ThreadCommandExecutor,
     HostResources.HostResources,
+    MachineLoadHistory.MachineLoadHistory,
     McpSignIn.McpSignIn,
   ],
 };
@@ -66,6 +72,8 @@ const Machine = Schema.Struct({
   memoryAvailableGb: Schema.Number,
   memoryTotalGb: Schema.Number,
   diskFreeGb: Schema.NullOr(Schema.Number),
+  systemDisk: MachineLoadReading.fields.systemDisk,
+  worktreesDisk: MachineLoadReading.fields.worktreesDisk,
 });
 const EnvironmentReadTool = Tool.make("t3_environment_read", {
   ...shared,
@@ -80,6 +88,8 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
     preferences: Schema.Struct(PreferenceFields),
     /** Absent from older servers. */
     machine: Schema.optionalKey(Machine),
+    /** This server and its linked machines, present only while machine load history is on. */
+    machineLoadHistory: Schema.optionalKey(Schema.Array(MachineLoad)),
   }),
 })
   .annotate(Tool.Readonly, true)

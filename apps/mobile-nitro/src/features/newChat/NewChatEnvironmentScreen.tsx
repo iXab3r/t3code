@@ -1,15 +1,21 @@
+import { machineLoadLine } from "@t3tools/client-runtime/machine-load";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { useAtomValue } from "@effect/atom-react";
 import { readRefExists } from "@t3tools/client-runtime/state/vcs";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
-import { environmentCatalog, environmentPresentations } from "../../state/environments.ts";
+import {
+  environmentCatalog,
+  environmentPresentations,
+  machineLoadsAtom,
+} from "../../state/environments.ts";
 import { type NewChatDraft, newChatDraftAtom, updateNewChat } from "../../state/newChat.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
@@ -47,6 +53,7 @@ function EnvironmentRow(props: {
   const state = connectionState(useAtomValue(environmentCatalog.stateAtom(props.environmentId)));
   const diagnosis = connectionDiagnosis(presentation, state, m);
   const connection = presentation?.connection;
+  const load = useAtomValue(machineLoadsAtom, (loads) => loads.get(props.environmentId));
   const status =
     diagnosis?.headline ??
     (connection === undefined
@@ -102,6 +109,11 @@ function EnvironmentRow(props: {
                 {status}
               </Text>
             </View>
+            {load === undefined ? null : (
+              <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+                {m(machineLoadLine(load, formatBytes))}
+              </Text>
+            )}
           </View>
           {props.selected ? <Icon name="checkmark" size={16} color={theme.foreground} /> : null}
         </Pressable>

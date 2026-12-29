@@ -123,6 +123,13 @@ export function SettingsLabsRouteScreen() {
           description={gt`Permanently delete tool calls and reasoning after a subagent is idle for 2 days or another thread for 30 days, and long tool input and output from before a compaction after 2 days. Messages and answers stay. Runs only when the database is over 1 GiB.`}
         />
         <MachineBetaSection
+          title={gt`Machine load history`}
+          icon="chart.bar.xaxis"
+          capability="machineLoadHistory"
+          setting="machineLoadHistoryEnabled"
+          description={gt`Checks itself and its linked machines once a minute and records their CPU, memory and disk use. Lists of machines then show how busy each one is. Turn it on for one machine only.`}
+        />
+        <MachineBetaSection
           title={gt`Background compaction`}
           icon="arrow.down.right.and.arrow.up.left"
           setting="backgroundCompactionEnabled"
@@ -326,6 +333,7 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "deleteOldToolCalls"
+  | "machineLoadHistoryEnabled"
   | "threadGroupsEnabled"
   | "backgroundCompactionEnabled";
 
@@ -339,7 +347,11 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability?: "fastWorktreeCheckout" | "deleteOldToolCalls" | "threadGroups";
+  readonly capability?:
+    | "fastWorktreeCheckout"
+    | "deleteOldToolCalls"
+    | "machineLoadHistory"
+    | "threadGroups";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

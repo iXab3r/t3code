@@ -22,6 +22,7 @@ import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as EventSink from "../../../orchestration-v2/EventSink.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as MachineLoadHistory from "../../../resourceTelemetry/MachineLoadHistory.ts";
 import * as NativeTelemetryClient from "../../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
@@ -155,6 +156,10 @@ const layerEnvironment = (
           client: undefined,
           capabilities: new Set(["orchestration" as const]),
           issuedAt: 0,
+        }),
+        Layer.succeed(MachineLoadHistory.MachineLoadHistory, {
+          read: Effect.succeed({ machines: [] }),
+          record: Effect.void,
         }),
         HostResources.layer.pipe(
           Layer.provide(NativeTelemetryClient.layerTest()),

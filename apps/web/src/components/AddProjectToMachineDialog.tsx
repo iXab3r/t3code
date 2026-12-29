@@ -44,6 +44,7 @@ import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useEnvironmentQuery } from "../state/query";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { MachineLoadBadge } from "./MachineLoadBadge";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import {
@@ -360,6 +361,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
                           <span className="inline-flex items-center gap-1.5">
                             <EnvironmentMachineIcon kind={t.machine} className="size-3" />
                             {t.label}
+                            <MachineLoadBadge environmentId={t.environmentId} />
                           </span>
                         </SelectItem>
                       ))}

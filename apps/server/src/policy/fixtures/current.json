@@ -62,6 +62,7 @@
     "hideTaggedThreads": { "value": false, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
+    "machineLoadHistoryEnabled": { "value": false, "locked": true },
     "mcpServers": { "value": {}, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },
     "offeredSourceControlProviders": { "value": {}, "locked": true },
@@ -119,7 +120,8 @@
         "worktreeOnDelete": false,
         "worktreeUnchanged": false,
         "browserArtifactsAfterDays": 14,
-        "logsAfterDays": 30
+        "logsAfterDays": 30,
+        "machineLoadAfterDays": 365
       },
       "locked": true
     },

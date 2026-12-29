@@ -66,6 +66,16 @@ Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://ta
 
 On web and desktop with 2+ connected machines, enable **Settings → Environments → Load balancing** (per client) to auto-select a host for new threads in shared projects. Set each machine to **Prefer**, **Normal**, **Less often**, or **Manual only**.
 
+### See how busy each machine is
+
+Turn on **Settings → Labs → Machine load history** on one machine, usually the one you work from, and link the others to it. Once a minute it records CPU, memory and disk use for itself and the machines linked to it. **Run on** and other machine lists then show the current load. On web and desktop, hover over it for the last 10 minutes, 1, 5 and 24 hours.
+
+The icon color follows the last hour, and also warns when the system disk or the worktrees disk is nearly full. A dash in the list means the machine did not answer; a dash in the table means less than half of that period is recorded. Machines on an older T3 Code version show no disk space.
+
+The recorded history is kept until you turn on **Settings → Maintenance → Delete old machine load history** and set an age in days.
+
+Checking a linked machine counts as using its link, so links stay renewed while this is on.
+
 ### Machines that are often offline
 
 T3 Code learns which machines stay online. A machine that is online less than 22 hours on most days, such as a laptop, counts as often offline after two days of use. While another machine is connected or connecting, mobile loads without waiting for it and does not report it as failing to connect. Load balancing picks it only when no other machine can take the thread, also while it is online. There is no setting.

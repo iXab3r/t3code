@@ -64,6 +64,7 @@ import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/usageLimitRecovery.ts";
 import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
+import { deleteMachineLoadBefore } from "./resourceTelemetry/MachineLoadHistory.ts";
 import { forkParked } from "./serverActivation.ts";
 import * as Settings from "./serverSettings.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
@@ -3402,6 +3403,13 @@ const make = Effect.gen(function* () {
             yield* Effect.logWarning("storage file cleanup failed", { kind: category.kind, error });
           }),
         ),
+      );
+    }
+    // Like checkpoint refs, not in the report: the space stays inside the database file.
+    if (settings.machineLoadAfterDays !== null) {
+      yield* deleteMachineLoadBefore(now - settings.machineLoadAfterDays * DAY_MS).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.catch((cause) => Effect.logWarning("machine load cleanup failed", { cause })),
       );
     }
     const counts = { removed: 0, kept: 0, failed: 0 };

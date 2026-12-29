@@ -60,6 +60,7 @@ import * as EventSink from "./orchestration-v2/EventSink.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
+import { deleteMachineLoadBefore } from "./resourceTelemetry/MachineLoadHistory.ts";
 import { ServerActivation } from "./serverActivation.ts";
 import { withTurnStartLease } from "./workspace/workspaceLease.ts";
 import { describe, expect, it } from "@effect/vitest";
@@ -946,6 +947,30 @@ describe("checkpoint ref cleanup", () => {
         const kept = ["active", "deleted-ancestor", "fork"];
         expect(yield* remaining("checkpoints")).toEqual(kept);
         expect(yield* remaining("checkpoint_scopes")).toEqual(kept);
+      }).pipe(Effect.provide(Sqlite.layerMemory)),
+    ),
+  );
+
+  it.live("deletes machine load samples only past the age its rule sets", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const { service, sql, setSettings } = yield* checkpointCleanupFixture();
+        yield* deleteMachineLoadBefore(0);
+        const now = DateTime.toEpochMillis(yield* DateTime.now);
+        for (const days of [400, 100, 31, 29, 0]) {
+          yield* sql`INSERT INTO machine_load_samples (sampled_at, machine_id, cpu_used)
+            VALUES (${now - days * 86_400_000}, 1, ${days})`;
+        }
+        const kept = sql<{ readonly days: number }>`
+          SELECT cpu_used AS days FROM machine_load_samples ORDER BY sampled_at
+        `.pipe(Effect.map((rows) => rows.map((row) => row.days)));
+        yield* service.runNow;
+        expect(yield* kept).toEqual([400, 100, 31, 29, 0]);
+        setSettings({
+          storageCleanup: { ...DEFAULT_SERVER_SETTINGS.storageCleanup, machineLoadAfterDays: 30 },
+        });
+        yield* service.runNow;
+        expect(yield* kept).toEqual([29, 0]);
       }).pipe(Effect.provide(Sqlite.layerMemory)),
     ),
   );

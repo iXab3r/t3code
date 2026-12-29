@@ -1735,6 +1735,14 @@ export function createServerEnvironmentAtoms<R, E>(
       execute: (input: EnvironmentRpcInput<typeof WS_METHODS.serverGetHostResources>) =>
         request(WS_METHODS.serverGetHostResources, input).pipe(Effect.timeout("5 seconds")),
     }),
+    /** Recorded by the server once a minute, so reading it more often shows nothing new. */
+    machineLoadHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:machine-load-history",
+      tag: WS_METHODS.serverGetMachineLoadHistory,
+      idleTtlMs: 0,
+      staleTimeMs: 60_000,
+      refreshIntervalMs: 60_000,
+    }),
     /** The same snapshot, refreshed while a thread's details card shows machine load. */
     liveHostResources: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:server:live-host-resources",
