@@ -78,6 +78,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly deleteOldToolCallsOnly?: boolean;
+  readonly machineLoadHistoryOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
@@ -96,6 +97,7 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasDeleteOldToolCallsEnvironment?: boolean;
+  readonly hasMachineLoadHistoryEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
@@ -315,6 +317,7 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("Delete old browser artifacts"),
       msg("Delete old rotated logs"),
+      msg("Delete old machine load history"),
       msg(
         "disk storage delete old browser artifacts screenshots captures rotated logs cleanup retention",
       ),
@@ -701,6 +704,14 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     deleteOldToolCallsOnly: true,
     searchTerms: [msg("beta database size disk storage cleanup retention tool output reasoning")],
+  },
+  {
+    id: "machine-load-history",
+    title: msg("Machine load history"),
+    to: "/settings/labs",
+    scope: "environment",
+    machineLoadHistoryOnly: true,
+    searchTerms: [msg("beta performance cpu memory ram disk usage busy machines statistics")],
   },
   {
     id: "voice-transcription-destination",
@@ -2018,6 +2029,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.deleteOldToolCallsOnly || availability.hasDeleteOldToolCallsEnvironment === true) &&
+      (!item.machineLoadHistoryOnly || availability.hasMachineLoadHistoryEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),

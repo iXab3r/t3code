@@ -113,6 +113,7 @@ function setup() {
       worktreeUnchanged: false,
       browserArtifactsAfterDays: null,
       logsAfterDays: null,
+      machineLoadAfterDays: null,
     },
     projectSettingsOverrides: {},
   };

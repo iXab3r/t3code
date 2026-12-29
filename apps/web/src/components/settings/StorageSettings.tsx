@@ -131,11 +131,14 @@ function RetentionControl({
   value,
   onChange,
   minimum = 1,
+  suggested = 8,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null, onFailed: () => void) => void;
   minimum?: number;
+  /** Days a rule starts from when switched on. */
+  suggested?: number;
 }) {
   const gt = useGT();
   const [draft, setDraft] = useState(value);
@@ -145,7 +148,7 @@ function RetentionControl({
   const [enabling, setEnabling] = useState<"draft" | "edited" | { days: number } | null>(null);
   // Holds an age until Enter or focus leaves the row: one edited before focus moved to the
   // switch, so switching off never saves it first, or one stepped toward a rule's first age,
-  // so raising it from 8 never saves a shorter age on the way.
+  // so raising it never saves a shorter age on the way.
   const [held, setHeld] = useState(false);
   // Hides a saved rule's age once it is switched off, so no blur can save it after null.
   const [switchedOff, setSwitchedOff] = useState(false);
@@ -302,7 +305,7 @@ function RetentionControl({
         onMouseDown={(event) => event.preventDefault()}
         onCheckedChange={(enabled) => {
           if (enabled) {
-            setDraft(8);
+            setDraft(suggested);
             setEnabling("draft");
           } else switchOff();
         }}
@@ -535,6 +538,7 @@ function CleanupSection() {
     return (
       settings.storageCleanup.browserArtifactsAfterDays !== null ||
       settings.storageCleanup.logsAfterDays !== null ||
+      settings.storageCleanup.machineLoadAfterDays !== null ||
       enabled(resolveWorktreeCleanup(settings, null)) ||
       Object.values(settings.projectSettingsOverrides).some(
         (override) =>
@@ -975,14 +979,25 @@ export function StorageCleanupSections() {
     targets.some(
       (target) => target.settings.storageCleanup.logsAfterDays !== settings.logsAfterDays,
     );
+  const machineLoadMixed =
+    targets.length > 1 &&
+    targets.some(
+      (target) =>
+        target.settings.storageCleanup.machineLoadAfterDays !== settings.machineLoadAfterDays,
+    );
   const settledArtifactsStatus = useDebouncedValue(`${targetIdsKey}:${artifactsMixed}`, 300);
   const settledLogsStatus = useDebouncedValue(`${targetIdsKey}:${logsMixed}`, 300);
+  const settledMachineLoadStatus = useDebouncedValue(`${targetIdsKey}:${machineLoadMixed}`, 300);
   const artifactsStatus =
     targets.length > 1 && settledArtifactsStatus === `${targetIdsKey}:true`
       ? gt`Mixed across selected machines`
       : undefined;
   const logsStatus =
     targets.length > 1 && settledLogsStatus === `${targetIdsKey}:true`
+      ? gt`Mixed across selected machines`
+      : undefined;
+  const machineLoadStatus =
+    targets.length > 1 && settledMachineLoadStatus === `${targetIdsKey}:true`
       ? gt`Mixed across selected machines`
       : undefined;
   if (scope.kind === "project" || scope.kind === "checkout") return null;
@@ -1045,6 +1060,30 @@ export function StorageCleanupSections() {
             }
           />
         </AnimatedHeight>
+        {connectedEnvironments.every(
+          (environment) =>
+            environment.serverConfig?.environment.capabilities.machineLoadHistory === true,
+        ) && (
+          <AnimatedHeight>
+            <SettingsRow
+              title={gt`Delete old machine load history`}
+              status={machineLoadStatus}
+              managedPaths={["storageCleanup.machineLoadAfterDays"]}
+              description={gt`Delete recorded CPU, memory and disk use after this many days. While off, all of it is kept.`}
+              serverScoped
+              control={
+                <RetentionControl
+                  label={gt`Delete old machine load history`}
+                  value={settings.machineLoadAfterDays}
+                  suggested={365}
+                  onChange={(machineLoadAfterDays, onFailed) =>
+                    update({ machineLoadAfterDays }, { onFailed })
+                  }
+                />
+              }
+            />
+          </AnimatedHeight>
+        )}
       </SettingsSection>
       <CleanupSection />
       {databaseStorageNotice}

@@ -1,4 +1,5 @@
 import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { createMachineLoadsAtom } from "@t3tools/client-runtime/machine-load";
 import { createEnvironmentPresentationAtoms } from "@t3tools/client-runtime/state/presentation";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -19,6 +20,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
+});
+
+export const machineLoadsAtom = createMachineLoadsAtom({
+  presentationsAtom: environmentPresentations.presentationsAtom,
+  historyAtom: serverEnvironment.machineLoadHistory,
 });
 
 export const mcpFailuresByEnvironmentAtom = createMcpFailuresAtom(environmentPresentations);

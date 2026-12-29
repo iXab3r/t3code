@@ -1,4 +1,7 @@
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { useAtomValue } from "@effect/atom-react";
+import { machineLoadLine } from "@t3tools/client-runtime/machine-load";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import { errorDisplayMessage, gitCommandErrorDetail } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -43,7 +46,7 @@ import { filterNewTaskBranches } from "./new-task-context-presentation";
 import { useDebouncedValue, usePaginatedBranches } from "../../state/queries";
 import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
 
-import { useEnvironmentPresentation } from "../../state/presentation";
+import { machineLoadsAtom, useEnvironmentPresentation } from "../../state/presentation";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import {
@@ -70,6 +73,9 @@ function EnvironmentPickerRow(props: {
   const { presentation } = useEnvironmentPresentation(props.environmentId);
   const { diagnosis, state } = useConnectionDiagnosis(props.environmentId, presentation);
   const { onReconnectEnvironment } = useRemoteConnections();
+  const machineLoad = useAtomValue(machineLoadsAtom, (loads) => loads.get(props.environmentId));
+  const load =
+    machineLoad === undefined ? null : messages(machineLoadLine(machineLoad, formatBytes));
   const connection = presentation?.connection;
   const status =
     diagnosis?.headline ??
@@ -79,7 +85,7 @@ function EnvironmentPickerRow(props: {
       <View className="flex-row items-center">
         <Pressable
           accessibilityRole="radio"
-          accessibilityLabel={`${props.title}, ${status}`}
+          accessibilityLabel={[props.title, status, load].filter(Boolean).join(", ")}
           accessibilityState={{ checked: props.selected }}
           disabled={props.disabled}
           onPress={props.onPress}
@@ -100,6 +106,11 @@ function EnvironmentPickerRow(props: {
                 {status}
               </Text>
             </View>
+            {load === null ? null : (
+              <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+                {load}
+              </Text>
+            )}
           </View>
           {props.selected ? (
             <SymbolView name="checkmark" size={16} tintColorClassName="accent-icon" />

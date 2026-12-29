@@ -9,12 +9,14 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as Config from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as HostResources from "./HostResources.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
 import * as WindowsFixedDrives from "./windowsFixedDrives.ts";
@@ -113,8 +115,12 @@ function makeHostProbes(options: HostProbeOptions = {}) {
   };
 }
 
-const layerConfig = Config.layerTest(process.cwd(), { prefix: "host-resources-" }).pipe(
-  Layer.provide(NodeServices.layer),
+const layerSettings = Layer.merge(ServerSettings.layerTest(), Path.layer);
+const layerConfig = Layer.mergeAll(
+  Config.layerTest(process.cwd(), { prefix: "host-resources-" }).pipe(
+    Layer.provide(NodeServices.layer),
+  ),
+  layerSettings,
 );
 
 const GiB = 1024 ** 3;
@@ -525,6 +531,7 @@ module.exports = {
             probes.layer,
             NativeTelemetryClient.layerTest(),
             Layer.succeed(Config.ServerConfig, config),
+            layerSettings,
             Layer.succeed(
               ChildProcessSpawner.ChildProcessSpawner,
               ChildProcessSpawner.make((command) => {

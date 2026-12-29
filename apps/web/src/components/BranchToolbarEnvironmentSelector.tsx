@@ -16,6 +16,7 @@ import {
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { ADD_TO_MACHINE_LABEL_CLASS, type EnvironmentOption } from "./BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { MachineLoadBadge } from "./MachineLoadBadge";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
@@ -204,6 +205,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
                     <span className="min-w-0 flex-1 truncate" dir={textDirection(env.label)}>
                       {env.label}
                     </span>
+                    <MachineLoadBadge environmentId={env.environmentId} />
                     <ProjectPinButton
                       name={env.label}
                       pinned={env.pinned === true}

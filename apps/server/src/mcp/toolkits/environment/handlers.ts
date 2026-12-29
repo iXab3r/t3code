@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as MachineLoadHistory from "../../../resourceTelemetry/MachineLoadHistory.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -284,10 +285,7 @@ const machine = Effect.gen(function* () {
       disk: pressure.disk,
     },
     cpuCount: snapshot.cpuCount,
-    cpuUsedPercent:
-      snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
-    memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
-    memoryTotalGb: gigabytes(snapshot.totalMemoryBytes),
+    ...MachineLoadHistory.readingOf(snapshot),
     diskFreeGb:
       snapshot.diskFreeBytes === undefined || snapshot.diskFreeBytes === null
         ? null
@@ -311,6 +309,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
     Effect.gen(function* () {
       const { descriptor, settings } = yield* access;
       const current = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
+      const { machines } = yield* (yield* MachineLoadHistory.MachineLoadHistory).read;
       return {
         environmentId: descriptor.environmentId,
         label: descriptor.label,
@@ -318,6 +317,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         platform: descriptor.platform,
         preferences: preferences(current),
         machine: yield* machine,
+        ...(machines.length > 0 ? { machineLoadHistory: machines } : {}),
       };
     }),
   ),

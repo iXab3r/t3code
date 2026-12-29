@@ -8,6 +8,7 @@ import {
 } from "~/hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
 import type { EnvironmentPresentation } from "~/state/environments";
+import { MachineLoadBadge } from "../MachineLoadBadge";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { EnvironmentRow, EnvironmentTransportLabel } from "./EnvironmentRow";
@@ -98,6 +99,7 @@ export function LoadBalancingSettings({
           label={environment.label}
           subtitle={<EnvironmentTransportLabel environment={environment} />}
         >
+          <MachineLoadBadge environmentId={environment.environmentId} />
           <Select
             items={items}
             value={loadPreferenceForWeight(

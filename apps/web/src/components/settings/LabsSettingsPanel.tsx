@@ -17,6 +17,7 @@ import {
   updateClientSettings,
   useClientSettings,
   useClientSettingsHydrationStatus,
+  useUpdateEnvironmentSettings,
 } from "~/hooks/useSettings";
 import { isMacPlatform } from "~/lib/utils";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
@@ -63,6 +64,7 @@ export function LabsSettingsPanel() {
         <FastWorktreeCheckoutRow />
         {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
         <DeleteOldToolCallsRow />
+        <MachineLoadHistoryRow />
       </SettingsSection>
     </SettingsPageContainer>
   );
@@ -531,6 +533,36 @@ function DeleteOldToolCallsRow() {
           checked={settings.deleteOldToolCalls}
           onCheckedChange={(checked) => updateSettings({ deleteOldToolCalls: Boolean(checked) })}
           aria-label={gt`Delete old tool calls`}
+        />
+      }
+    />
+  );
+}
+
+/** Always one machine's choice: recording on every machine would have each poll all the others. */
+function MachineLoadHistoryRow() {
+  const searchableSetting = useSearchableSetting();
+  const { scope, environment } = useSettingsScope();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateEnvironmentSettings(environment?.environmentId ?? null);
+  const gt = useGT();
+  if (
+    scope.kind === "project" ||
+    scope.kind === "checkout" ||
+    environment?.serverConfig?.environment.capabilities.machineLoadHistory !== true
+  )
+    return null;
+  return (
+    <SettingsRow
+      {...searchableSetting("machine-load-history")}
+      description={gt`${{ machine: environment.label }} checks itself and its linked machines once a minute and records their CPU, memory and disk use. Lists of machines then show how busy each one is. Turn it on for one machine only.`}
+      control={
+        <Switch
+          checked={settings.machineLoadHistoryEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ machineLoadHistoryEnabled: Boolean(checked) })
+          }
+          aria-label={gt`Machine load history`}
         />
       }
     />

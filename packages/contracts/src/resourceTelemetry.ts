@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import {
+  EnvironmentId,
   NonBlankString,
   NonNegativeInt,
   PositiveInt,
@@ -134,6 +135,9 @@ export const HostDiskSnapshot = Schema.Struct({
 });
 export type HostDiskSnapshot = typeof HostDiskSnapshot.Type;
 
+const HostVolumeSpace = Schema.Struct({ freeBytes: NonNegativeInt, totalBytes: NonNegativeInt });
+export type HostVolumeSpace = typeof HostVolumeSpace.Type;
+
 export const HostResourcesSnapshot = Schema.Struct({
   sampledAt: NonNegativeInt,
   cpuUtilization: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
@@ -145,8 +149,51 @@ export const HostResourcesSnapshot = Schema.Struct({
   diskTotalBytes: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
   /** Mounted local storage volumes on the host; absent from older servers or when unreadable. */
   disks: Schema.optionalKey(Schema.Array(HostDiskSnapshot)),
+  /** The volume the operating system runs from; null when unreadable, absent from older servers. */
+  systemDisk: Schema.optionalKey(Schema.NullOr(HostVolumeSpace)),
+  /** The volume new worktrees are created on; null when unreadable, absent from older servers. */
+  worktreesDisk: Schema.optionalKey(Schema.NullOr(HostVolumeSpace)),
 });
 export type HostResourcesSnapshot = typeof HostResourcesSnapshot.Type;
+
+const MachineVolume = Schema.Struct({ freeGb: Schema.Number, totalGb: Schema.Number });
+
+/** One machine's load as agents and linked machines read it, in decimal gigabytes. */
+export const MachineLoadReading = Schema.Struct({
+  cpuUsedPercent: Schema.NullOr(Schema.Number),
+  memoryAvailableGb: Schema.Number,
+  memoryTotalGb: Schema.Number,
+  /** Null when unreadable, absent from older servers. */
+  systemDisk: Schema.optionalKey(Schema.NullOr(MachineVolume)),
+  worktreesDisk: Schema.optionalKey(Schema.NullOr(MachineVolume)),
+});
+export type MachineLoadReading = typeof MachineLoadReading.Type;
+
+export const MACHINE_LOAD_WINDOW_MINUTES = [10, 60, 300, 1_440] as const;
+
+/** Averages over the last `minutes`. A value is null while under half of the window is recorded. */
+export const MachineLoadWindow = Schema.Struct({
+  minutes: PositiveInt,
+  cpuUsedPercent: Schema.NullOr(Schema.Number),
+  memoryUsedPercent: Schema.NullOr(Schema.Number),
+  /** Change in free space since the window began; negative as the disk fills. */
+  systemDiskChangeGb: Schema.NullOr(Schema.Number),
+  worktreesDiskChangeGb: Schema.NullOr(Schema.Number),
+});
+export type MachineLoadWindow = typeof MachineLoadWindow.Type;
+
+export const MachineLoad = Schema.Struct({
+  environmentId: EnvironmentId,
+  label: Schema.String,
+  /** Null when the machine did not answer last time; it then has no windows either. */
+  current: Schema.NullOr(MachineLoadReading),
+  windows: Schema.Array(MachineLoadWindow),
+});
+export type MachineLoad = typeof MachineLoad.Type;
+
+/** This server and the machines linked to it; empty while recording is off. */
+export const MachineLoadHistory = Schema.Struct({ machines: Schema.Array(MachineLoad) });
+export type MachineLoadHistory = typeof MachineLoadHistory.Type;
 
 export const ResourceTelemetryIoSemantics = Schema.Literals([
   "storage",
