@@ -42,7 +42,7 @@ import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
-import { MachineLoadBadge } from "./MachineLoadBadge";
+import { MachineLoadBadge, ThreadMachineLoad } from "./MachineLoadBadge";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { useProject } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
@@ -367,6 +367,9 @@ const RunContextSelector = memo(function RunContextSelector({
           workspaceLabel
         )}
       </ComposerContextLabel>
+      {isPanel && showEnvironmentIndicator && activeEnvironment && !autoEnvironmentLabel ? (
+        <ThreadMachineLoad environmentId={environmentId} />
+      ) : null}
       {mode === "machine" && !offersWorkspaceModes ? workspaceIcon : null}
     </>
   );

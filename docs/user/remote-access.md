@@ -70,7 +70,9 @@ On web and desktop with 2+ connected machines, enable **Settings → Environment
 
 Turn on **Settings → Labs → Machine load history** on one machine, usually the one you work from, and link the others to it. Once a minute it records CPU, memory and disk use for itself and the machines linked to it. **Run on** and other machine lists then show the current load. On web and desktop, hover over it for the last 10 minutes, 1, 5 and 24 hours.
 
-The icon color follows the last hour, and also warns when the system disk or the worktrees disk is nearly full. A dash in the list means the machine did not answer; a dash in the table means less than half of that period is recorded. Machines on an older T3 Code version show no disk space.
+The details of an open thread show, next to its machine's name, what keeps the machine busiest: CPU, memory, or a disk that is nearly full. To compare all machines and pick threads on a free one, open the project menu at the top of the sidebar: its environment filter lists CPU and memory for each. On mobile, the load is under the thread title and in the environment filter.
+
+The CPU and memory percentages and the icon color follow the last 10 minutes, so a short spike does not make a machine look busy. The color also warns when the system disk or the worktrees disk is nearly full. A dash in the list means the machine did not answer; a dash in the table means less than half of that period is recorded. Machines on an older T3 Code version show no disk space.
 
 The recorded history is kept until you turn on **Settings → Maintenance → Delete old machine load history** and set an age in days.
 

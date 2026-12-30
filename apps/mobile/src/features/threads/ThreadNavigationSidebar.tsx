@@ -82,6 +82,7 @@ import {
   buildHomeListFilterMenuItems,
   homeListFilterEnvironments,
 } from "../home/home-list-filter-menu";
+import { useMachineLoadLines } from "../home/useMachineLoadLines";
 import {
   buildHomeProjectScopes,
   homeProjectDisplayNamesByKey,
@@ -226,6 +227,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const environments = homeListFilterEnvironments(
     workspaceEnvironments,
     listEnvironments.machineByEnvironmentId,
+    useMachineLoadLines(),
   );
   const availableEnvironmentIds = new Set(
     environments.map((environment) => environment.environmentId),

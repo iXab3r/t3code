@@ -15,11 +15,14 @@ export interface HomeListFilterMenuEnvironment {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly icon: (typeof ENVIRONMENT_MACHINE_SYMBOLS)[EnvironmentMachineKind];
+  /** How busy the machine is, while a server records it. */
+  readonly load?: string | undefined;
 }
 
 export function homeListFilterEnvironments(
   environments: ReadonlyArray<WorkspaceEnvironment>,
   machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>,
+  loadByEnvironmentId: ReadonlyMap<EnvironmentId, string>,
 ) {
   return orderPinnedEnvironmentsFirst(
     Arr.sort(
@@ -31,6 +34,7 @@ export function homeListFilterEnvironments(
           icon: ENVIRONMENT_MACHINE_SYMBOLS[
             machineByEnvironmentId.get(environment.environmentId) ?? "server"
           ],
+          load: loadByEnvironmentId.get(environment.environmentId),
           connectionState: environment.connectionState,
           isPinned: environment.isPinned,
         })),
@@ -82,6 +86,7 @@ export function buildHomeListFilterMenuItems(
           id: `environment:${environment.environmentId}`,
           title: environment.label,
           icon: environment.icon,
+          ...(environment.load === undefined ? {} : { subtitle: environment.load }),
           selected: props.selectedEnvironmentId === environment.environmentId,
           onPress: () => props.onEnvironmentChange(environment.environmentId),
         })),

@@ -2,6 +2,8 @@ import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-statu
 import { cutOffRun } from "@t3tools/client-runtime/state/thread-history-merge";
 import { hasPendingMergeBack } from "@t3tools/client-runtime/state/thread-workflows";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
+import { machineLoadShortLine } from "@t3tools/client-runtime/machine-load";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import {
   resolveThreadWorkingStartedAt,
   type ThreadStructure,
@@ -136,7 +138,7 @@ import {
   unconfirmedEnvironmentAtom,
   visitThread,
 } from "../../state/threads.ts";
-import { environmentPresentations } from "../../state/environments.ts";
+import { environmentPresentations, machineLoadsAtom } from "../../state/environments.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
 import { notifyClipboardWriteStart, subscribeClipboardWriteStart } from "../../platform/native.ts";
 import { useIOSChromePosture } from "../../ui/chromePosture.ts";
@@ -497,6 +499,8 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     settingsTargetsAtom,
     (targets) => targets.find((entry) => entry.environmentId === environmentId)?.label,
   );
+  const machineLoad = useAtomValue(machineLoadsAtom, (loads) => loads.get(environmentId));
+  const machineLoadLabel = machineLoad && machineLoadShortLine(machineLoad, formatBytes);
   const [threadRef] = useState<ScopedThreadRef>(() => ({ environmentId, threadId }));
   useAtomMount(threadStreamHaptics(threadRef));
 
@@ -1246,9 +1250,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     gitMenu.busy ??
     (syncingMessages
       ? m(msg("Syncing messages…"))
-      : environmentLabel !== undefined
-        ? `${projectTitle} · ${environmentLabel}`
-        : projectTitle);
+      : [projectTitle, environmentLabel, machineLoadLabel && m(machineLoadLabel)]
+          .filter(Boolean)
+          .join(" · "));
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")
       ? iosThreadMenuTitle(

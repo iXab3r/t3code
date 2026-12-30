@@ -1,6 +1,8 @@
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
 import { foldSearchText } from "@t3tools/shared/path";
 import { useAtomValue } from "@effect/atom-react";
+import { machineLoadLine } from "@t3tools/client-runtime/machine-load";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -161,6 +163,7 @@ import {
   NavigationBar,
   useSearchField,
 } from "../../ui/NavigationBar.tsx";
+import { machineLoadsAtom } from "../../state/environments.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
@@ -758,7 +761,12 @@ function ChatsContent() {
     [],
   );
   const machineByEnvironmentId = listEnvironments.machineByEnvironmentId;
+  const machineLoads = useAtomValueWhileVisible(machineLoadsAtom, focused);
   const { chipGroups, chipsKey } = useMemo(() => {
+    const loadLine = (environmentId: EnvironmentId) => {
+      const load = machineLoads.get(environmentId);
+      return load === undefined ? undefined : m(machineLoadLine(load, formatBytes));
+    };
     const chipGroups = [
       filterGroup(
         m(msg({ context: "filter menu heading" })`Environment`),
@@ -767,6 +775,7 @@ function ChatsContent() {
           ...filterEnvironments.map((environment) => ({
             value: environment.environmentId,
             label: environment.environmentLabel,
+            subtitle: loadLine(environment.environmentId),
             systemImage:
               MACHINE_SYMBOLS[machineByEnvironmentId.get(environment.environmentId) ?? "server"],
           })),
@@ -790,6 +799,7 @@ function ChatsContent() {
     filterEnvironments,
     m,
     machineByEnvironmentId,
+    machineLoads,
     projectFilter,
     projectOptions,
     saveFilters,

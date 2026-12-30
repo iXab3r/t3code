@@ -21,6 +21,7 @@ import { shortcutLabelForCommand } from "~/keybindings";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
+import { useRecordsMachineLoad } from "../MachineLoadBadge";
 import { ProjectRowActions } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -37,6 +38,7 @@ import {
   ComboboxTrigger,
 } from "../ui/combobox";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { cn } from "~/lib/utils";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
@@ -109,6 +111,7 @@ export function SidebarProjectScopeMenu({
   );
   const filtered = selected.length < environments.length;
   const showEnvironmentFilter = environments.length > 1 || filtered;
+  const showMachineLoad = useRecordsMachineLoad() && showEnvironmentFilter;
   const environmentLabel = !filtered
     ? gt`All environments`
     : selected.length === 0
@@ -325,7 +328,12 @@ export function SidebarProjectScopeMenu({
         aria-label={gt`Projects`}
         align="start"
         collisionAvoidance={{ side: "flip", align: "shift" }}
-        className="w-[min(18rem,var(--available-width))] overflow-hidden"
+        className={cn(
+          "overflow-hidden",
+          showMachineLoad
+            ? "w-[min(24rem,var(--available-width))]"
+            : "w-[min(18rem,var(--available-width))]",
+        )}
         finalFocus={(closeType) => closeType === "keyboard"}
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
@@ -489,6 +497,7 @@ export function SidebarProjectScopeMenu({
             excludedEnvironmentIds={excludedEnvironmentIds}
             machineByEnvironmentId={environmentMachineById}
             primaryEnvironmentId={primaryEnvironmentId}
+            showLoad={showMachineLoad}
             onChange={onChangeEnvironmentFilter}
           />
         ) : null}

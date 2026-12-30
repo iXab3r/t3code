@@ -3,7 +3,10 @@ import type {
   EnvironmentConnectionPresentation,
   EnvironmentPresentation,
 } from "@t3tools/client-runtime/connection";
-import { createMachineLoadsAtom } from "@t3tools/client-runtime/machine-load";
+import {
+  createMachineLoadsAtom,
+  someServerRecordsMachineLoad,
+} from "@t3tools/client-runtime/machine-load";
 import {
   createEnvironmentPresentationAtoms,
   createEnvironmentSummaryAtoms,
@@ -39,6 +42,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: presentationConfigAtom,
 });
+
+export const recordsMachineLoadAtom = Atom.map(
+  environmentPresentations.presentationsAtom,
+  someServerRecordsMachineLoad,
+).pipe(Atom.withLabel("records-machine-load"));
 
 export const machineLoadsAtom = createMachineLoadsAtom({
   presentationsAtom: environmentPresentations.presentationsAtom,

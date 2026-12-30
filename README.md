@@ -18,9 +18,10 @@ fx, and ACP providers.
   threads. Agents use the same connection.
 - **See how busy each machine is.** Turn on Machine load history in Settings → Labs on
   one machine. It records CPU, memory, and disk use of itself and its linked machines
-  once a minute. Run on and other machine lists then show the current load; hover over
-  it for the last 10 minutes, 1, 5, and 24 hours. The history is kept until you set an
-  age for it in Settings → Maintenance.
+  once a minute. Run on and other machine lists then show the current load. An open
+  thread shows it in its details, next to the machine's name, and the project menu in
+  the sidebar compares all machines. Hover over it for the last 10 minutes, 1, 5, and 24 hours. The
+  history is kept until you set an age for it in Settings → Maintenance.
 - **Sort sidebar search results.** Use the sort button in the search field
   to order matches by relevance (the default), recent use, creation date,
   thread name, or project name. Recent use counts opening a thread or sending
