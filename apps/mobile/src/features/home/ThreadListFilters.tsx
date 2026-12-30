@@ -52,6 +52,7 @@ export function ThreadListFilters(props: {
             id: JSON.stringify(environment.environmentId),
             title: environment.label,
             image: environment.icon,
+            ...(environment.load === undefined ? {} : { subtitle: environment.load }),
             state:
               environment.environmentId === props.selectedEnvironmentId
                 ? ("on" as const)

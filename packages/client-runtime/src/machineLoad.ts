@@ -12,6 +12,14 @@ import type { EnvironmentPresentation } from "./connection/presentation.ts";
 
 export type MachineLoadLevel = "low" | "medium" | "high";
 
+const recordsMachineLoad = ({ connection, serverConfig }: EnvironmentPresentation) =>
+  connection.phase === "connected" && serverConfig?.settings.machineLoadHistoryEnabled === true;
+
+/** Known before the first load arrives, so a list can lay out its columns at once. */
+export const someServerRecordsMachineLoad = (
+  presentations: ReadonlyMap<EnvironmentId, EnvironmentPresentation>,
+) => [...presentations.values()].some(recordsMachineLoad);
+
 /**
  * Load by machine, from every connected server that records it. Empty while none does, so clients
  * ask nothing and show nothing until someone turns recording on.
@@ -25,13 +33,8 @@ export function createMachineLoadsAtom<E>(input: {
 }): Atom.Atom<ReadonlyMap<EnvironmentId, MachineLoad>> {
   return Atom.make((get) => {
     const loads = new Map<EnvironmentId, MachineLoad>();
-    for (const [environmentId, { connection, serverConfig }] of get(input.presentationsAtom)) {
-      if (
-        connection.phase !== "connected" ||
-        serverConfig?.settings.machineLoadHistoryEnabled !== true
-      ) {
-        continue;
-      }
+    for (const [environmentId, presentation] of get(input.presentationsAtom)) {
+      if (!recordsMachineLoad(presentation)) continue;
       const history = AsyncResult.getOrElse(
         get(input.historyAtom({ environmentId, input: {} })),
         () => null,
@@ -50,49 +53,88 @@ export function createMachineLoadsAtom<E>(input: {
 const memoryUsedPercent = ({ memoryAvailableGb, memoryTotalGb }: MachineLoadReading) =>
   memoryTotalGb > 0 ? Math.round(100 * (1 - memoryAvailableGb / memoryTotalGb)) : null;
 
-const busyLevel = (percent: number | null, medium: number, high: number): number =>
+const LEVELS = ["low", "medium", "high"] as const;
+
+type LevelIndex = 0 | 1 | 2;
+
+const busyLevel = (percent: number | null, medium: number, high: number): LevelIndex =>
   percent === null || percent < medium ? 0 : percent < high ? 1 : 2;
 
 // The same limits the server warns about low disk space at.
-const diskLevel = (disk: MachineLoadReading["systemDisk"]): number =>
+const diskLevel = (disk: MachineLoadReading["systemDisk"]): LevelIndex =>
   !disk || disk.freeGb >= Math.min(20, disk.totalGb * 0.15)
     ? 0
     : disk.freeGb >= Math.min(5, disk.totalGb * 0.05)
       ? 1
       : 2;
 
-/**
- * How busy a machine is, by its last hour: ten minutes jump with one build, five hours notice late
- * that a machine is free again. Until an hour is recorded, the newest numbers decide.
- */
-export function machineLoadLevel({ current, windows }: MachineLoad): MachineLoadLevel | null {
+/** The last ten minutes, so one spike does not count; the newest numbers until those are recorded. */
+const recentPercents = (current: MachineLoadReading, windows: MachineLoad["windows"]) => {
+  const recent = windows.find(({ minutes }) => minutes === 10);
+  return {
+    cpu: recent?.cpuUsedPercent ?? current.cpuUsedPercent,
+    memory: recent?.memoryUsedPercent ?? memoryUsedPercent(current),
+  };
+};
+
+export interface MachineLoadFigures {
+  readonly level: MachineLoadLevel;
+  readonly cpu: { readonly percent: number | null; readonly level: MachineLoadLevel };
+  readonly memory: { readonly percent: number | null; readonly level: MachineLoadLevel };
+  /** The disk closest to full, while it is short on space. */
+  readonly lowDisk: { readonly freeGb: number; readonly level: MachineLoadLevel } | null;
+}
+
+/** How busy a machine is right now. Null when the machine did not answer. */
+export function machineLoadFigures({ current, windows }: MachineLoad): MachineLoadFigures | null {
   if (current === null) return null;
-  const average = (key: "cpuUsedPercent" | "memoryUsedPercent") =>
-    [60, 10]
-      .map((minutes) => windows.find((window) => window.minutes === minutes)?.[key] ?? null)
-      .find((value) => value !== null) ?? null;
+  const percents = recentPercents(current, windows);
+  const cpu = busyLevel(percents.cpu, 50, 80);
   // Memory runs fuller than CPU on an idle machine, above all on a Mac.
-  const level = Math.max(
-    busyLevel(average("cpuUsedPercent") ?? current.cpuUsedPercent, 50, 80),
-    busyLevel(average("memoryUsedPercent") ?? memoryUsedPercent(current), 80, 90),
-    diskLevel(current.systemDisk),
-    diskLevel(current.worktreesDisk),
-  );
-  return (["low", "medium", "high"] as const)[level]!;
+  const memory = busyLevel(percents.memory, 80, 90);
+  const [fullest] = [current.systemDisk, current.worktreesDisk]
+    .flatMap((disk) => (disk ? [{ freeGb: disk.freeGb, level: diskLevel(disk) }] : []))
+    .sort((left, right) => right.level - left.level || left.freeGb - right.freeGb);
+  const disk = fullest?.level ?? 0;
+  return {
+    level: LEVELS[Math.max(cpu, memory, disk)]!,
+    cpu: { percent: percents.cpu, level: LEVELS[cpu] },
+    memory: { percent: percents.memory, level: LEVELS[memory] },
+    lowDisk: fullest && disk > 0 ? { freeGb: fullest.freeGb, level: LEVELS[disk] } : null,
+  };
 }
 
 const GB = 1e9;
 
 /** One line for a machine list; null when the machine did not answer. */
 export function machineLoadSummary(
-  { current }: MachineLoad,
+  { current, windows }: MachineLoad,
   formatBytes: (bytes: number) => string,
 ) {
   if (current === null) return null;
+  const { cpu } = recentPercents(current, windows);
   const memory = formatBytes(current.memoryAvailableGb * GB);
-  return current.cpuUsedPercent === null
+  return cpu === null
     ? msg`${{ memory }} RAM free`
-    : msg`CPU ${{ percent: current.cpuUsedPercent }}% · ${{ memory }} RAM free`;
+    : msg`CPU ${{ percent: cpu }}% · ${{ memory }} RAM free`;
+}
+
+/** Beside one machine's name: the figure that sets its level, CPU unless another one is worse. */
+export function machineLoadCause(
+  { level, cpu, memory, lowDisk }: MachineLoadFigures,
+  formatBytes: (bytes: number) => string,
+) {
+  if (cpu.level === level && cpu.percent !== null) return msg`CPU ${{ percent: cpu.percent }}%`;
+  if (lowDisk !== null && lowDisk.level === level && memory.level !== level) {
+    return msg`${{ size: formatBytes(lowDisk.freeGb * GB) }} disk free`;
+  }
+  return memory.percent === null ? null : msg`RAM ${{ percent: memory.percent }}%`;
+}
+
+/** `machineLoadCause` for a line of plain text; null when the machine did not answer. */
+export function machineLoadShortLine(load: MachineLoad, formatBytes: (bytes: number) => string) {
+  const figures = machineLoadFigures(load);
+  return figures && machineLoadCause(figures, formatBytes);
 }
 
 /** The mobile pickers' line, where a dash alone would say nothing. */

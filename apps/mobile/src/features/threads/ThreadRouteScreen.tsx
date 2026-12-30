@@ -38,6 +38,8 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
+import { machineLoadShortLine } from "@t3tools/client-runtime/machine-load";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import {
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
@@ -78,7 +80,7 @@ import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
-import { useEnvironmentPresentation } from "../../state/presentation";
+import { machineLoadsAtom, useEnvironmentPresentation } from "../../state/presentation";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
@@ -712,21 +714,27 @@ function ThreadRouteHeader(
     readonly project: EnvironmentProject | null;
     readonly statusLabel: string | null;
     readonly statusAccent: boolean;
+    readonly environmentId: EnvironmentId;
     readonly environmentLabel: string | null;
     readonly originLabel: string | null;
   },
 ) {
   const m = useMessages();
+  const load = useAtomValue(machineLoadsAtom, (loads) => loads.get(props.environmentId));
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
   const { project, statusLabel, statusAccent, environmentLabel, originLabel, ...headerProps } =
     props;
+  const loadLabel = load && machineLoadShortLine(load, formatBytes);
   const projectTitle = project
     ? (scratchProjectDefaultLabel(project, m) ??
       resolveProjectDisplayTitle(project, projects, projectGroupingSettings))
     : null;
   const subtitle =
-    statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
+    statusLabel ??
+    [projectTitle, environmentLabel, loadLabel && m(loadLabel), originLabel]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <ThreadHeader
       {...headerProps}
@@ -1673,6 +1681,7 @@ function ThreadRouteContent(
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}
               statusAccent={syncingMessages}
+              environmentId={selectedThread.environmentId}
               environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
               originLabel={headerOriginLabel}
               gitControls={threadGitControlProps}

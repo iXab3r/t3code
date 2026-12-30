@@ -5,6 +5,7 @@ import { ChevronDownIcon, ChevronUpIcon, ServerIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { MachineLoadColumnHeads, MachineLoadColumns } from "../MachineLoadBadge";
 import { Checkbox } from "../ui/checkbox";
 
 export function SidebarEnvironmentFilter(props: {
@@ -17,11 +18,13 @@ export function SidebarEnvironmentFilter(props: {
   readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
   readonly primaryEnvironmentId: EnvironmentId | null;
+  /** Machine load is recorded, so the list opens unfolded to compare the machines. */
+  readonly showLoad: boolean;
   readonly onChange: (excludedIds: ReadonlySet<EnvironmentId>) => void;
 }) {
   const gt = useGT();
   const allSelected = props.selectedCount === props.environments.length;
-  const [expanded, setExpanded] = useState(!allSelected);
+  const [expanded, setExpanded] = useState(props.showLoad || !allSelected);
   const panelId = useId();
 
   return (
@@ -67,6 +70,7 @@ export function SidebarEnvironmentFilter(props: {
             />
             <span>{gt`All environments`}</span>
           </label>
+          {props.showLoad ? <MachineLoadColumnHeads /> : null}
           {props.environments.map((environment) => (
             <label
               key={environment.environmentId}
@@ -86,11 +90,16 @@ export function SidebarEnvironmentFilter(props: {
                 kind={props.machineByEnvironmentId.get(environment.environmentId) ?? "server"}
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
-              <span dir="auto" className="min-w-0 flex-1 truncate">
+              <span dir="auto" className="min-w-0 flex-auto truncate">
                 {environment.label}
               </span>
               {environment.environmentId === props.primaryEnvironmentId ? (
-                <span className="text-xs text-muted-foreground">{gt`This machine`}</span>
+                <span className="min-w-0 shrink-999 truncate text-xs text-muted-foreground">
+                  {gt`This machine`}
+                </span>
+              ) : null}
+              {props.showLoad ? (
+                <MachineLoadColumns environmentId={environment.environmentId} />
               ) : null}
             </label>
           ))}
