@@ -311,6 +311,19 @@ function macKeychainSearchList() {
     .filter((path) => path && !path.startsWith("/tmp/t3-personal-mac-"));
 }
 
+// Updates and privacy grants follow the designated requirement, so it must name our certificate.
+function assertPersonalMacSignature(target, identity) {
+  const requirement = NodeChildProcess.spawnSync("codesign", ["-d", "-r-", target], {
+    encoding: "utf8",
+  });
+  if (
+    !`${requirement.stdout}${requirement.stderr}`.includes(
+      `certificate root = H"${identity.toLowerCase()}"`,
+    )
+  )
+    throw new Error(`${NodePath.basename(target)} is not signed with the personal certificate.`);
+}
+
 async function buildMac(version) {
   const rustTarget = "aarch64-apple-darwin";
   node(["apps/server/scripts/cli.ts", "build-exe", "--verbose"]);
@@ -330,26 +343,6 @@ async function buildMac(version) {
     NodePath.join(resourceDir, "t3-resource-monitor"),
   );
   const mac = NodePath.join(output, "mac");
-  node([
-    "scripts/build-cli-archive.ts",
-    "--platform",
-    "mac",
-    "--arch",
-    "arm64",
-    "--version",
-    version,
-    "--resource-monitor-dir",
-    NodePath.dirname(resourceDir),
-    "--output-dir",
-    mac,
-  ]);
-  node([
-    "scripts/smoke-cli-archive.ts",
-    "--archive",
-    NodePath.join(mac, `t3-${version}-darwin-arm64.tar.gz`),
-    "--expect-version",
-    version,
-  ]);
   const diagnostics = NodePath.join(output, "mac-launch-check");
   // Chromium's singleton socket path must stay short; the macOS per-user temp path is long.
   const temp = await NodeFSP.mkdtemp("/tmp/t3-personal-mac-");
@@ -363,6 +356,32 @@ async function buildMac(version) {
     const signing = await importMacSigningCertificate(temp);
     keychain = signing.keychain;
     run("security", ["list-keychains", "-d", "user", "-s", keychain, ...searchList]);
+    const signingEnv = {
+      ...process.env,
+      T3CODE_MACOS_SELF_SIGN_IDENTITY: signing.identity,
+      T3CODE_MACOS_SIGN_KEYCHAIN: keychain,
+    };
+    node(
+      [
+        "scripts/build-cli-archive.ts",
+        "--platform",
+        "mac",
+        "--arch",
+        "arm64",
+        "--version",
+        version,
+        "--resource-monitor-dir",
+        NodePath.dirname(resourceDir),
+        "--output-dir",
+        mac,
+      ],
+      { env: signingEnv },
+    );
+    const cli = `t3-${version}-darwin-arm64`;
+    const cliArchive = NodePath.join(mac, `${cli}.tar.gz`);
+    run(tar, ["-xzf", cliArchive, "-C", temp, `${cli}/t3`]);
+    assertPersonalMacSignature(NodePath.join(temp, cli, "t3"), signing.identity);
+    node(["scripts/smoke-cli-archive.ts", "--archive", cliArchive, "--expect-version", version]);
     node(
       [
         "scripts/build-desktop-artifact.ts",
@@ -380,10 +399,8 @@ async function buildMac(version) {
       ],
       {
         env: {
-          ...process.env,
+          ...signingEnv,
           T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
-          T3CODE_MACOS_SELF_SIGN_IDENTITY: signing.identity,
-          T3CODE_MACOS_SIGN_KEYCHAIN: keychain,
         },
       },
     );
@@ -403,16 +420,7 @@ async function buildMac(version) {
     if (apps.length !== 1) throw new Error("Expected exactly one app in the macOS disk image.");
     const app = NodePath.join(mount, apps[0]);
     run("codesign", ["--verify", "--deep", "--strict", app]);
-    // Updates and privacy grants follow the designated requirement, so it must name our certificate.
-    const requirement = NodeChildProcess.spawnSync("codesign", ["-d", "-r-", app], {
-      encoding: "utf8",
-    });
-    if (
-      !`${requirement.stdout}${requirement.stderr}`.includes(
-        `certificate root = H"${signing.identity.toLowerCase()}"`,
-      )
-    )
-      throw new Error("The macOS app is not signed with the personal certificate.");
+    assertPersonalMacSignature(app, signing.identity);
     const feed = await NodeFSP.readFile(
       NodePath.join(app, "Contents", "Resources", "app-update.yml"),
       "utf8",

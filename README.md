@@ -124,7 +124,7 @@ On Linux or macOS:
 ./t3 serve
 ```
 
-On macOS, an archive downloaded in a browser is quarantined and the unsigned
+On macOS, an archive downloaded in a browser is quarantined and the self-signed
 `t3` will not start; clear that once with `xattr -dr com.apple.quarantine .` in the
 extracted folder.
 
