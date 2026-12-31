@@ -67,6 +67,9 @@ of re-merging it.
   `scripts/personal-release/sign-macos.mjs` when `T3CODE_MACOS_SELF_SIGN_IDENTITY` is
   set. electron-builder only finds trusted identities, so the hook replaces its ad hoc
   identity with ours; keep it beside upstream's `--signed` branch.
+  `scripts/build-cli-archive.ts` signs the `t3` CLI with the same identity. It leaves out
+  upstream's hardened runtime, which would deny agents' commands calendar, microphone and
+  Apple Events access without asking.
 - **Sidebar search sort**: `searchThreadList` in `packages/client-runtime/src/state/threadList.ts` and
   `rankTitles` in the server's `ThreadSearch.ts`. Both must order matches before their limits cut.
   Upstream rewrites the ranking often; keep its version and apply `orderThreadSearchMatches` last.
@@ -125,11 +128,14 @@ These settings apply only to the launch check, not to published packages.
 `MacArm64` runs on the owner's logged-in Mac, which also runs their own T3 Code, so
 it must stay out of their way: CI keeps its own Vite+ under `~/.t3-ci`, and the launch
 check uses a private HOME and a mock keychain instead of the real profile and login
-keychain. The app is signed with our self-signed certificate (`env.T3_MAC_SIGN_P12`
+keychain. The app and the `t3` CLI are signed with our self-signed certificate (`env.T3_MAC_SIGN_P12`
 and `env.T3_MAC_SIGN_P12_PASSWORD` on the `T3Personal` project), imported into a
 throwaway keychain for each build. Its designated requirement pins that certificate,
-which is what lets updates install and privacy grants survive them, so replacing the
-certificate breaks updates for existing installs: users must reinstall once. It is not
+which is what lets updates install and privacy grants survive them. With an ad hoc
+signature, macOS asks again after every update for access such as removable volumes, and
+the background service does not answer until someone clicks Allow on that Mac. Replacing the
+certificate brings that prompt back once and breaks app updates for existing installs:
+users must reinstall once. It is not
 notarized, so first installs need **Open Anyway**. Moving to an Apple Developer ID
 later means using upstream's `--signed` path, which also needs passkey provisioning.
 

@@ -440,6 +440,9 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { identity, credentials } = yield* resolveNotaryCredentials();
+  const selfSignIdentity = Option.getOrUndefined(
+    yield* Config.String("T3CODE_MACOS_SELF_SIGN_IDENTITY").pipe(Config.option),
+  );
   const deferred = Option.getOrUndefined(input.notarySubmissionFile);
   // A stale id would let await-notarization approve bytes from an earlier build.
   if (deferred !== undefined) yield* fs.remove(deferred, { force: true });
@@ -460,7 +463,7 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
       ChildProcess.make("codesign", [
         "--force",
         "--sign",
-        identity,
+        selfSignIdentity ?? identity,
         ...(identity === "-" ? [] : ["--options", "runtime", "--timestamp"]),
         ...(target === input.executablePath ? ["--entitlements", entitlements] : []),
         target,
@@ -469,7 +472,11 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
     );
   }
   if (identity === "-") {
-    yield* Effect.log("[cli-archive] Signed ad hoc (no T3CODE_CLI_MAC_SIGN_IDENTITY).");
+    yield* Effect.log(
+      selfSignIdentity === undefined
+        ? "[cli-archive] Signed ad hoc (no T3CODE_CLI_MAC_SIGN_IDENTITY)."
+        : "[cli-archive] Signed with the self-signed identity.",
+    );
     return;
   }
   if (Option.isNone(credentials)) {
